@@ -1,0 +1,181 @@
+"""把评测结果渲染成可放进 README / docs 的 Markdown 报告。
+
+原则：报告只陈述脚本真实算出来的数字；演示档位（mock）会显著标注，
+避免把链路验证数据误当成语义检索效果对外引用。
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from ..config import Settings
+from ..providers import Providers
+
+DISCLAIMER = """> **重要声明**
+>
+> - 若 `EMBED_PROVIDER=mock`，向量由词面哈希生成，指标只反映词面重合与链路可用性，
+>   **不构成语义检索效果的证明，请勿作为真实检索效果对外引用**。
+> - 任何对外引用的数字，都应在真实 Embedding + 真实 LLM 档位下重新运行本脚本生成。
+> - 评测集为随仓库附带的演示语料，规模有限；请替换为与实际业务场景相关、由自己标注的语料后再引用。
+"""
+
+
+def _fmt(v, suffix="") -> str:
+    return "N/A" if v is None else f"{v}{suffix}"
+
+
+def render_ablation_report(
+    suite: str,
+    results: list[dict],
+    s: Settings,
+    providers: Providers,
+    golden_count: int,
+    doc_count: int,
+    chunk_count: int,
+    with_generation: bool,
+) -> str:
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    k = s.final_top_k
+    lines = [
+        f"# HybridRAG 评测报告 · {suite}",
+        "",
+        f"- 生成时间：{now}",
+        f"- 评测集：`{s.golden_set}`（{golden_count} 条）",
+        f"- 语料规模：{doc_count} 篇文档 / {chunk_count} 个 chunk",
+        f"- 运行档位：Embedding={providers.embedder.name}({providers.embedder.dim}d) · "
+        f"LLM={providers.llm.name} · Rerank={providers.reranker.name if providers.reranker else 'none'} · "
+        f"向量后端={s.vector_backend}",
+        f"- 生成评测：{'已开启' if with_generation else '未开启（仅检索指标）'}",
+        "",
+        "## 指标定义",
+        "",
+        f"| 指标 | 含义 |",
+        f"| --- | --- |",
+        f"| Hit@{k} | Top-{k} 中至少命中一个相关 chunk 的样本占比 |",
+        f"| MRR@{k} | 第一个相关 chunk 名次倒数的均值 |",
+        f"| nDCG@{k} | 二值相关性下的折损累积增益 |",
+        f"| Precision@{k} | Top-{k} 中相关 chunk 占比 |",
+        f"| Keyword coverage | 多跳问题必须覆盖的关键事实被 Top-{k} 命中的比例 |",
+        f"| 延迟 | 单次检索全链路耗时（含改写、双路召回、融合、重排） |",
+        "",
+        "相关性判定为「来源文件匹配 且 chunk 文本含必须出现的原文关键词」，不依赖 chunk_id。",
+        "",
+        "## 主结果",
+        "",
+        f"| 配置 | Hit@{k} | MRR@{k} | nDCG@{k} | Precision@{k} | 覆盖度 | 平均延迟 | P95 | 状态 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+    ]
+
+    for r in results:
+        m = r.get("metrics") or {}
+        lat = r.get("latency") or {}
+        status = r.get("status", "ok")
+        note = r.get("note") or ""
+        cells = [
+            f"`{r['name']}`" + (f"<br>{note}" if note else ""),
+            _fmt(m.get(f"hit@{k}")),
+            _fmt(m.get(f"mrr@{k}")),
+            _fmt(m.get(f"ndcg@{k}")),
+            _fmt(m.get(f"precision@{k}")),
+            _fmt(m.get(f"keyword_coverage@{k}")),
+            _fmt(lat.get("mean_ms"), " ms"),
+            _fmt(lat.get("p95_ms"), " ms"),
+            "跳过" if status == "skipped" else ("降级" if status == "degraded" else "正常"),
+        ]
+        lines.append("| " + " | ".join(str(c) for c in cells) + " |")
+
+    # 自动结论：只比较真实跑出来的两组
+    baseline = next((r for r in results if r["name"].startswith("A_")), None)
+    hybrid = next(
+        (r for r in results if r["name"].startswith("C_") or "rrf_k=60" in r["name"]),
+        results[0] if results else None,
+    )
+    if baseline and hybrid and baseline.get("metrics") and hybrid.get("metrics"):
+        b = baseline["metrics"].get(f"hit@{k}", 0)
+        h = hybrid["metrics"].get(f"hit@{k}", 0)
+        delta = h - b
+        lines += [
+            "",
+            "## 自动结论",
+            "",
+            f"- 纯向量基线 Hit@{k} = {b:.4f}，混合检索（RRF）= {h:.4f}，绝对变化 {delta:+.4f}。",
+            "- 精确编号类问题（错误码、参数名、金额）通常由 BM25 路拉回；同义表述类问题更依赖向量路，"
+            "可在下方分组结果中核对。",
+        ]
+        if providers.embedder.name == "mock":
+            lines += [
+                "",
+                "> **为什么这一档里纯 BM25 可能反而最高？** 离线 mock 的向量由词面哈希生成，"
+                "本质是一个更弱的稀疏检索，缺少语义泛化能力；而本评测集以精确编号、参数名、金额为主，"
+                "因此 BM25 单路占优是预期现象，**不能据此得出「混合检索无效」的结论**。"
+                "切换到真实 Embedding（BGE-M3 等）后，向量路才能贡献同义表述召回，请重新运行本套件。",
+            ]
+
+    # 分组结果（取混合组）
+    if hybrid and hybrid.get("per_type"):
+        lines += ["", "## 按题型分组（混合检索组）", "", "| 题型 | 样本数 | Hit@{} | MRR@{} | 覆盖度 |".format(k, k),
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for t, m in hybrid["per_type"].items():
+            lines.append(
+                f"| {t} | {m.get('count',0)} | {m.get(f'hit@{k}','N/A')} | "
+                f"{m.get(f'mrr@{k}','N/A')} | {m.get(f'keyword_coverage@{k}','N/A')} |"
+            )
+
+    if with_generation:
+        lines += ["", "## 生成质量", "", "| 配置 | 答案关键词覆盖 | Faithfulness |", "| --- | ---: | ---: |"]
+        for r in results:
+            g = r.get("generation") or {}
+            lines.append(
+                f"| `{r['name']}` | {_fmt(g.get('answer_keyword_coverage'))} | {_fmt(g.get('faithfulness'))} |"
+            )
+        lines += ["", "Faithfulness 为 LLM-as-judge 的 0/1 均值；离线 mock 档位无评判模型，记为 N/A。"]
+
+    lines += [
+        "",
+        "## 复现",
+        "",
+        "```bash",
+        "python -m scripts.cli reset",
+        "python -m scripts.cli ingest --path data/sample",
+        "python -m scripts.cli evaluate --suite " + suite
+        + (" --with-generation" if with_generation else ""),
+        "```",
+        "",
+        "完整数值与逐条明细见同目录下同名 `.json` 文件。",
+        "",
+        DISCLAIMER,
+    ]
+    return "\n".join(lines)
+
+
+def render_abstain_report(result: dict, s: Settings, providers: Providers) -> str:
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    rows = result.get("details", [])
+    lines = [
+        "# HybridRAG 拒答能力评测",
+        "",
+        f"- 生成时间：{now}",
+        f"- 评测集：`evals/abstain_set.jsonl`（{len(rows)} 条，均为语料中不存在依据的问题）",
+        f"- 拒答阈值 `MIN_RELEVANCE_SCORE`：{s.min_relevance_score}",
+        f"- 运行档位：Embedding={providers.embedder.name} · LLM={providers.llm.name}",
+        f"- **拒答准确率：{result.get('accuracy', 0):.4f}**",
+        "",
+        "## 逐条结果",
+        "",
+        "| 问题 | 是否拒答 | 判定依据 |",
+        "| --- | --- | --- |",
+    ]
+    for r in rows:
+        lines.append(f"| {r['question']} | {'是' if r['abstained'] else '否'} | {r.get('reason','')} |")
+    if s.min_relevance_score <= 0:
+        lines += [
+            "",
+            "> **本次结果不构成能力结论**：`MIN_RELEVANCE_SCORE=0` 表示拒答机制关闭，"
+            "准确率为 0 是配置所致而非模型缺陷。请先在真实 Embedding 下标定阈值，"
+            "写入 `.env` 的 `MIN_RELEVANCE_SCORE` 后重新评测。",
+        ]
+    lines += [
+        "",
+        "> 拒答依赖语义相似度阈值，mock 档位下余弦分数分布与真实 Embedding 完全不同，"
+        "阈值必须在真实模型下重新标定。",
+    ]
+    return "\n".join(lines)

@@ -1,0 +1,5 @@
+{"id":"a01","question":"公司创始人的姓名是什么？","expect_abstain":true,"reason":"三篇文档均未提及创始人"}
+{"id":"a02","question":"NebulaOps 在 2025 年的营业收入是多少？","expect_abstain":true,"reason":"语料中只有套餐定价，没有公司营收数据"}
+{"id":"a03","question":"怎么申请公司的股权激励？","expect_abstain":true,"reason":"员工手册未涉及股权或长期激励"}
+{"id":"a04","question":"办公区的工位是怎么分配的？","expect_abstain":true,"reason":"员工手册未涉及工位分配规则"}
+{"id":"a05","question":"公司食堂几点开始供应午餐？","expect_abstain":true,"reason":"语料只写了午休时间，没有食堂信息"}

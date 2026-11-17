@@ -1,0 +1,24 @@
+{"id":"q01","question":"专业版每个月多少钱？","type":"exact","sources":["产品手册.md"],"must_have":["299 元","每月费用 299"],"reference_answer":"专业版每月 299 元，按年付费享 8.5 折。"}
+{"id":"q02","question":"企业版默认每秒允许多少次请求？","type":"exact","sources":["产品手册.md"],"must_have":["500 QPS","500 次请求"],"reference_answer":"企业版默认 500 QPS。"}
+{"id":"q03","question":"ERR-4021 是什么含义，触发后怎么处理？","type":"exact","sources":["产品手册.md","技术FAQ.md"],"must_have":["ERR-4021","Retry-After","指数退避"],"reference_answer":"ERR-4021 表示配额或频率超限，应按 Retry-After 做指数退避重试。"}
+{"id":"q04","question":"请求签名报 ERR-5003 一般是什么原因？","type":"exact","sources":["产品手册.md","技术FAQ.md"],"must_have":["ERR-5003","NTP","时间偏差"],"reference_answer":"多为宿主机时间与标准时间偏差超过 5 分钟导致签名校验失败。"}
+{"id":"q05","question":"查询接口的默认超时时间是多少毫秒？","type":"exact","sources":["产品手册.md"],"must_have":["3000 毫秒","timeout_ms"],"reference_answer":"默认 3000 毫秒，可配置 500 至 30000 毫秒。"}
+{"id":"q06","question":"免费版每天最多能摄入多少条事件？","type":"exact","sources":["产品手册.md"],"must_have":["1000 条","每日摄入上限"],"reference_answer":"每日 1000 条事件。"}
+{"id":"q07","question":"服务等级协议承诺的月度可用性是多少？","type":"exact","sources":["产品手册.md"],"must_have":["99.9%","43 分钟"],"reference_answer":"专业版与企业版承诺月度可用性不低于 99.9%。"}
+{"id":"q08","question":"可用性不达标时平台怎么补偿？","type":"exact","sources":["产品手册.md"],"must_have":["代金券","补偿当月费用"],"reference_answer":"按可用性区间补偿当月费用的 10%、25% 或 50% 服务代金券，需次月 15 日前提交工单。"}
+{"id":"q09","question":"带薪年假最多可以累积到多少天？","type":"exact","sources":["员工手册.md"],"must_have":["15 个工作日","上限为 15"],"reference_answer":"年假上限为 15 个工作日。"}
+{"id":"q10","question":"连续请病假超过三天需要提交什么材料？","type":"exact","sources":["员工手册.md"],"must_have":["二级甲等","诊断证明"],"reference_answer":"需提供二级甲等及以上医院出具的诊断证明。"}
+{"id":"q11","question":"单笔三千元以上的日常报销需要谁审批？","type":"exact","sources":["员工手册.md"],"must_have":["财务总监","3000 元至 20000"],"reference_answer":"3000 元至 20000 元需部门经理与财务总监双重审批，超过 20000 元追加分管副总裁。"}
+{"id":"q12","question":"每周最多可以申请几天在家办公？","type":"semantic","sources":["员工手册.md"],"must_have":["远程办公","2 天"],"reference_answer":"每周最多 2 天远程办公，核心协作日原则上不批准。"}
+{"id":"q13","question":"市内因公打车的单笔报销上限是多少？","type":"exact","sources":["员工手册.md"],"must_have":["200 元","打车单笔上限"],"reference_answer":"单笔上限 200 元。"}
+{"id":"q14","question":"费用发生后多久之内要提交报销单？","type":"exact","sources":["员工手册.md"],"must_have":["30 天内","跨年度费用"],"reference_answer":"费用发生后 30 天内提交。"}
+{"id":"q15","question":"采集端 Agent 的最低硬件配置是什么？","type":"exact","sources":["技术FAQ.md"],"must_have":["2 核","4 GB"],"reference_answer":"最低 2 核 CPU、4 GB 内存、20 GB 可用磁盘。"}
+{"id":"q16","question":"NEBULA_SYNC_INTERVAL 的默认值是多少？","type":"exact","sources":["技术FAQ.md"],"must_have":["60 秒","NEBULA_SYNC_INTERVAL"],"reference_answer":"默认 60 秒，最小可设为 10 秒。"}
+{"id":"q17","question":"ERR-7100 表示什么状态？","type":"exact","sources":["技术FAQ.md","产品手册.md"],"must_have":["ERR-7100","索引尚未就绪"],"reference_answer":"表示索引尚未就绪，通常在 2 分钟内完成重建。"}
+{"id":"q18","question":"Agent 本地队列最多占用多少磁盘？","type":"exact","sources":["技术FAQ.md"],"must_have":["2 GB","占用磁盘上限"],"reference_answer":"默认上限 2 GB，达到后按时间顺序丢弃最旧事件。"}
+{"id":"q19","question":"日志保留期到期之后还能恢复数据吗？","type":"semantic","sources":["产品手册.md"],"must_have":["不可恢复","一并清理","报表导出"],"reference_answer":"索引与原始文本一并清理且不可恢复，需提前用报表导出归档。"}
+{"id":"q20","question":"从 1.x 升级到 2.x 之前必须做什么？","type":"exact","sources":["技术FAQ.md"],"must_have":["备份","数据格式迁移","不支持原地升级"],"reference_answer":"需备份 /var/lib/nebula、导出配置并完成数据格式迁移，不支持原地升级。"}
+{"id":"q21","question":"流量突然涨上去被接口挡回来了，客户端应该怎么重试？","type":"semantic","sources":["产品手册.md","技术FAQ.md"],"must_have":["指数退避","首次 1 秒","最大 30 秒","Retry-After"],"reference_answer":"采用指数退避，首次 1 秒、最大 30 秒，并参考 Retry-After。"}
+{"id":"q22","question":"想把日志留久一点有什么办法？","type":"semantic","sources":["产品手册.md"],"must_have":["报表导出","归档","保留期可配置"],"reference_answer":"企业版可配置 180 至 730 天保留期，其他套餐需在到期前导出归档。"}
+{"id":"q23","question":"专业版的接口频率上限和默认查询超时分别是多少？","type":"multi_hop","sources":["产品手册.md"],"must_have":["50 QPS","3000 毫秒"],"reference_answer":"专业版 50 QPS，查询接口默认超时 3000 毫秒。"}
+{"id":"q24","question":"企业版和免费版在日志保留期上有什么差别？","type":"multi_hop","sources":["产品手册.md"],"must_have":["7 天","180 天","730 天"],"reference_answer":"免费版 7 天；企业版可配置 180 至 730 天。"}
