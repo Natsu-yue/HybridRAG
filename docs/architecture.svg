@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 622" width="680" height="622" role="img">
+<title>HybridRAG 系统架构</title>
+<desc>离线建库链路、存储层、在线问答链路与横切能力四层结构</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#888780" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+<rect width="680" height="622" fill="#FFFFFF"/>
+<rect x="40" y="30" width="600" height="112" rx="16" fill="#F8F9FB" stroke="#E4E7EC" stroke-width="0.5"/>
+<text x="60" y="52" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#1F2430">离线 · 建库链路</text>
+<rect x="60" y="66" width="160" height="52" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="140" y="85" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#0C447C" text-anchor="middle" dominant-baseline="central">文档解析清洗</text>
+<text x="140" y="103" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#185FA5" text-anchor="middle" dominant-baseline="central">PDF · DOCX · MD · 表格</text>
+<rect x="260" y="66" width="160" height="52" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="340" y="85" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#0C447C" text-anchor="middle" dominant-baseline="central">结构化分块</text>
+<text x="340" y="103" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#185FA5" text-anchor="middle" dominant-baseline="central">标题层级 + 重叠窗口</text>
+<rect x="460" y="66" width="160" height="52" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="540" y="85" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#0C447C" text-anchor="middle" dominant-baseline="central">双索引构建</text>
+<text x="540" y="103" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#185FA5" text-anchor="middle" dominant-baseline="central">BGE-M3 向量 + BM25</text>
+<path d="M220 92 L258 92" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M420 92 L458 92" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M340 142 L340 170" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="40" y="172" width="600" height="112" rx="16" fill="#F8F9FB" stroke="#E4E7EC" stroke-width="0.5"/>
+<text x="60" y="194" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#1F2430">存储层</text>
+<rect x="60" y="208" width="160" height="52" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="140" y="227" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">稠密向量索引</text>
+<text x="140" y="245" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">memory / Qdrant</text>
+<rect x="260" y="208" width="160" height="52" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="340" y="227" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">BM25 倒排索引</text>
+<text x="340" y="245" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">关键词精确召回</text>
+<rect x="460" y="208" width="160" height="52" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="540" y="227" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">SQLite 元数据</text>
+<text x="540" y="245" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">文档 · 会话 · Trace</text>
+<path d="M340 284 L340 312" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="40" y="314" width="600" height="182" rx="16" fill="#F8F9FB" stroke="#E4E7EC" stroke-width="0.5"/>
+<text x="60" y="336" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#1F2430">在线 · 问答链路</text>
+<rect x="60" y="350" width="160" height="52" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="140" y="369" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#085041" text-anchor="middle" dominant-baseline="central">查询改写扩写</text>
+<text x="140" y="387" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">指代消解 + 多路查询</text>
+<rect x="260" y="350" width="160" height="52" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="340" y="369" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#085041" text-anchor="middle" dominant-baseline="central">混合召回 Top-50</text>
+<text x="340" y="387" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">向量与关键词并行</text>
+<rect x="460" y="350" width="160" height="52" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="540" y="369" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#085041" text-anchor="middle" dominant-baseline="central">RRF 融合去重</text>
+<text x="540" y="387" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">倒数排名融合</text>
+<path d="M220 376 L258 376" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M420 376 L458 376" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M540 402 L540 422" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="460" y="424" width="160" height="52" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="540" y="443" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#085041" text-anchor="middle" dominant-baseline="central">Rerank 精排</text>
+<text x="540" y="461" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">Cross-Encoder → Top-5</text>
+<rect x="260" y="424" width="160" height="52" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="340" y="443" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#085041" text-anchor="middle" dominant-baseline="central">上下文压缩组装</text>
+<text x="340" y="461" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">去冗余 + Token 预算</text>
+<rect x="60" y="424" width="160" height="52" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="140" y="443" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#085041" text-anchor="middle" dominant-baseline="central">LLM 流式生成</text>
+<text x="140" y="461" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">答案 + 原文引用溯源</text>
+<path d="M460 450 L422 450" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M260 450 L222 450" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M340 496 L340 524" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="40" y="526" width="600" height="76" rx="16" fill="#F8F9FB" stroke="#E4E7EC" stroke-width="0.5"/>
+<text x="60" y="548" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#1F2430">横切 · 让项目从「能跑」到「能讲」</text>
+<circle cx="66" cy="574" r="3" fill="#185FA5"/>
+<text x="78" y="574" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" fill="#5F636B" dominant-baseline="central">指标评测 / 消融对比</text>
+<circle cx="266" cy="574" r="3" fill="#0F6E56"/>
+<text x="278" y="574" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" fill="#5F636B" dominant-baseline="central">全链路 Trace 可观测</text>
+<circle cx="466" cy="574" r="3" fill="#5F5E5A"/>
+<text x="478" y="574" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" fill="#5F636B" dominant-baseline="central">Web 单页 / 引用溯源</text>
+</svg>
