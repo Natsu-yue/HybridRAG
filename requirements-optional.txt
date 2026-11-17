@@ -1,0 +1,10 @@
+# 可选依赖：只在切换到本地模型 / Qdrant 时才需要安装
+# pip install -r requirements-optional.txt
+
+# 生产级向量库后端（VECTOR_BACKEND=qdrant）
+qdrant-client>=1.10.0
+
+# 本地 Embedding / Rerank（EMBED_PROVIDER=local 或 RERANK_PROVIDER=local）
+# 注意：首次运行会下载数 GB 模型权重，权重目录已由 .gitignore 排除
+sentence-transformers>=3.0.0
+FlagEmbedding>=1.2.0

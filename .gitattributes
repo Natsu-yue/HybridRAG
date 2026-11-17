@@ -1,0 +1,8 @@
+# 统一换行符，避免 Windows / Linux 混合协作时产生整文件 diff 噪声
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.pdf binary
+*.npy binary
+*.db binary
