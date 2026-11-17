@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HybridRAG · 知识库问答</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --border:#e4e7ec; --text:#1f2430;
+  --muted:#6b7280; --primary:#2563eb; --primary-soft:#eff4ff;
+  --teal:#0f766e; --teal-soft:#e9f6f3; --amber:#92400e; --amber-soft:#fef6e7;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px;line-height:1.65}
+button,input,textarea,select{font-family:inherit;font-size:inherit}
+button{cursor:pointer}
+.header{height:62px;background:var(--panel);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:16px;padding:0 22px;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;letter-spacing:.2px}
+.brand .mark{width:26px;height:26px;border-radius:8px;background:var(--primary);
+  display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700}
+.brand small{font-weight:400;color:var(--muted);font-size:12px;margin-left:4px}
+.badges{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap}
+.badge{padding:3px 10px;border-radius:20px;font-size:12px;border:1px solid var(--border);
+  background:#fafbfc;color:var(--muted)}
+.badge.on{background:var(--teal-soft);color:var(--teal);border-color:#bfe5dc}
+.badge.warn{background:var(--amber-soft);color:var(--amber);border-color:#f3ddb0}
+.notice{background:var(--amber-soft);color:var(--amber);border-bottom:1px solid #f3ddb0;
+  padding:8px 22px;font-size:12.5px}
+.layout{display:grid;grid-template-columns:290px 1fr;gap:18px;padding:18px 22px;
+  max-width:1400px;margin:0 auto;align-items:start}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+.card + .card{margin-top:14px}
+.card h3{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--text);
+  display:flex;align-items:center;justify-content:space-between}
+.card h3 span{font-weight:400;color:var(--muted);font-size:12px}
+.hint{color:var(--muted);font-size:12px;line-height:1.6}
+.btn{border:1px solid var(--border);background:#fff;color:var(--text);
+  border-radius:8px;padding:7px 12px;transition:.15s}
+.btn:hover{border-color:#b9c2d0;background:#fafbfc}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:#1d4ed8}
+.btn.sm{padding:5px 9px;font-size:12px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.doc-list{margin:10px 0 12px;max-height:190px;overflow:auto}
+.doc-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;
+  background:#fafbfc;margin-bottom:6px;font-size:12.5px}
+.doc-item .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-item .n{color:var(--muted);font-size:11.5px}
+.doc-item .del{border:0;background:none;color:var(--muted);padding:0 3px}
+.doc-item .del:hover{color:#b91c1c}
+.empty{color:var(--muted);font-size:12.5px;padding:10px 2px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0}
+.field label{font-size:12.5px;color:var(--text)}
+.field .sub{display:block;font-size:11px;color:var(--muted)}
+.switch{position:relative;width:36px;height:20px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:#d5dae2;border-radius:20px;transition:.2s}
+.slider:before{content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;
+  background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked + .slider{background:var(--primary)}
+.switch input:checked + .slider:before{transform:translateX(16px)}
+.num{width:64px;padding:4px 7px;border:1px solid var(--border);border-radius:7px;text-align:right;background:#fff}
+.chat-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  display:flex;flex-direction:column;height:calc(100vh - 116px);min-height:480px}
+.chat-head{padding:12px 18px;border-bottom:1px solid var(--border);display:flex;
+  align-items:center;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.chat{flex:1;overflow:auto;padding:20px 22px}
+.msg{display:flex;gap:11px;margin-bottom:22px}
+.msg .avatar{width:28px;height:28px;border-radius:8px;flex:none;display:grid;place-items:center;
+  font-size:11px;font-weight:600}
+.msg.user .avatar{background:#e8edf5;color:#475569}
+.msg.bot .avatar{background:var(--teal-soft);color:var(--teal)}
+.msg .body{flex:1;min-width:0}
+.msg .who{font-size:12px;color:var(--muted);margin-bottom:5px}
+.msg .text{white-space:pre-wrap;word-break:break-word}
+.msg.user .text{background:var(--primary-soft);padding:10px 14px;border-radius:10px;display:inline-block}
+.ref{color:var(--primary);font-weight:600}
+.citations{margin-top:12px;display:flex;flex-direction:column;gap:7px}
+.cite{border:1px solid var(--border);border-radius:9px;background:#fafbfc;overflow:hidden}
+.cite summary{cursor:pointer;padding:8px 11px;font-size:12.5px;list-style:none;
+  display:flex;align-items:center;gap:8px}
+.cite summary::-webkit-details-marker{display:none}
+.cite summary .idx{color:var(--primary);font-weight:600}
+.cite summary .src{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cite summary .score{color:var(--muted);font-size:11.5px}
+.cite .content{padding:9px 12px;border-top:1px solid var(--border);font-size:12.5px;
+  color:#475569;white-space:pre-wrap;max-height:220px;overflow:auto}
+.tools{margin-top:10px;display:flex;gap:8px}
+.composer{border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:10px;align-items:flex-end}
+.composer textarea{flex:1;resize:none;height:64px;border:1px solid var(--border);border-radius:10px;
+  padding:10px 12px;outline:none;background:#fff}
+.composer textarea:focus{border-color:var(--primary)}
+.composer .btn{height:38px;padding:0 18px}
+.drawer{position:fixed;top:0;right:0;width:440px;max-width:92vw;height:100vh;background:#fff;
+  border-left:1px solid var(--border);box-shadow:-8px 0 28px rgba(20,30,50,.09);
+  transform:translateX(100%);transition:.25s;z-index:20;display:flex;flex-direction:column}
+.drawer.open{transform:translateX(0)}
+.drawer-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;
+  justify-content:space-between;align-items:center;font-weight:600}
+.drawer-body{flex:1;overflow:auto;padding:18px 20px}
+.kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px}
+.kv span:last-child{color:var(--muted)}
+.bar{height:6px;background:#eef1f5;border-radius:4px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--primary);border-radius:4px}
+.trace-block{margin-bottom:16px}
+.trace-block h4{margin:0 0 8px;font-size:12.5px}
+.hit{border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:8px;font-size:12px}
+.hit .h{display:flex;justify-content:space-between;color:var(--muted);margin-bottom:5px}
+.hit .t{color:#475569;max-height:88px;overflow:hidden}
+pre{background:#f7f8fa;border:1px solid var(--border);border-radius:8px;padding:10px;
+  font-size:11.5px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.mask{position:fixed;inset:0;background:rgba(20,28,40,.18);z-index:15;display:none}
+.mask.open{display:block}
+@media(max-width:860px){.layout{grid-template-columns:1fr;padding:12px}
+  .chat-card{height:calc(100vh - 320px);min-height:420px}.badges{display:none}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="brand"><div class="mark">R</div>HybridRAG <small>混合检索知识库问答</small></div>
+  <div class="badges" id="badges"></div>
+</div>
+<div class="notice" id="notice" style="display:none"></div>
+
+<div class="layout">
+  <aside>
+    <div class="card">
+      <h3>知识库 <span id="docCount">0 篇 / 0 块</span></h3>
+      <div class="doc-list" id="docList"><div class="empty">尚未建库</div></div>
+      <div class="btn-row">
+        <label class="btn sm" style="position:relative;overflow:hidden">上传文档
+          <input type="file" id="fileInput" multiple accept=".md,.markdown,.txt,.pdf,.docx"
+                 style="position:absolute;inset:0;opacity:0;cursor:pointer">
+        </label>
+        <button class="btn sm" id="btnSample">加载示例语料</button>
+        <button class="btn sm" id="btnReset">清空索引</button>
+      </div>
+      <div class="hint" style="margin-top:10px">支持 PDF / DOCX / Markdown / TXT</div>
+    </div>
+
+    <div class="card">
+      <h3>检索参数 <span>实时生效</span></h3>
+      <div class="field"><label>向量召回<small class="sub">稠密语义检索</small></label>
+        <span class="switch"><input type="checkbox" id="cfg_dense"><span class="slider"></span></span></div>
+      <div class="field"><label>BM25 关键词召回<small class="sub">与向量并行，RRF 融合</small></label>
+        <span class="switch"><input type="checkbox" id="cfg_sparse"><span class="slider"></span></span></div>
+      <div class="field"><label>Rerank 精排<small class="sub">需配置 RERANK_PROVIDER</small></label>
+        <span class="switch"><input type="checkbox" id="cfg_rerank"><span class="slider"></span></span></div>
+      <div class="field"><label>查询改写<small class="sub">指代消解 + 多路查询</small></label>
+        <span class="switch"><input type="checkbox" id="cfg_rewrite"><span class="slider"></span></span></div>
+      <div class="field"><label>Small-to-Big<small class="sub">用小块检索，用父块生成</small></label>
+        <span class="switch"><input type="checkbox" id="cfg_parent"><span class="slider"></span></span></div>
+      <div class="field"><label>RRF k<small class="sub">越小越强调头部结果</small></label>
+        <input class="num" type="number" id="cfg_k" min="1" max="1000"></div>
+      <div class="field"><label>最终 Top-K</label>
+        <input class="num" type="number" id="cfg_topk" min="1" max="20"></div>
+      <div class="field"><label>拒答阈值<small class="sub">0 表示关闭</small></label>
+        <input class="num" type="number" id="cfg_thr" min="0" max="1" step="0.05"></div>
+      <div class="hint" style="margin-top:10px">这些开关就是消融实验的自变量，改完直接提问即可对比效果。</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="chat-card">
+      <div class="chat-head"><span id="sessionLabel">新会话</span>
+        <button class="btn sm" id="btnClear">清空会话</button></div>
+      <div class="chat" id="chat">
+        <div class="msg bot"><div class="avatar">AI</div><div class="body">
+          <div class="who">HybridRAG 助手</div>
+          <div class="text">你好。先在左侧加载示例语料或上传自己的文档，然后就可以提问了。
+回答会附带原文引用，点「检索详情」可以看到每一路召回的分数和耗时。</div>
+          <div class="tools" id="welcomeExamples"></div>
+        </div></div>
+      </div>
+      <div class="composer">
+        <textarea id="input" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+        <button class="btn primary" id="btnSend">发送</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head"><span>检索详情 · Trace</span><button class="btn sm" id="btnClose">关闭</button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = { sessionId: Math.random().toString(36).slice(2,12), config:{}, traces:[] };
+
+function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function linkRefs(s){ return esc(s).replace(/\[(\d+)\]/g, '<span class="ref">[$1]</span>'); }
+function api(path, opts){ return fetch(path, opts).then(async r => {
+  if(!r.ok) throw new Error((await r.text()).slice(0,300)); return r.json(); }); }
+
+async function refreshStatus(){
+  try{
+    const s = await api('/api/status');
+    state.config = s.config || {};
+    $('docCount').textContent = s.documents + ' 篇 / ' + s.chunks + ' 块';
+    const badges = [
+      `<span class="badge on">向量 ${esc(s.backend)} · ${s.dimension}d</span>`,
+      `<span class="badge ${s.embed_provider==='mock'?'warn':'on'}">Embedding ${esc(s.embed_provider)}</span>`,
+      `<span class="badge ${s.llm_provider==='mock'?'warn':'on'}">LLM ${esc(s.llm_provider)}</span>`,
+      `<span class="badge">Rerank ${esc(s.rerank_provider)}</span>`
+    ];
+    $('badges').innerHTML = badges.join('');
+    if(s.embed_provider==='mock' || s.llm_provider==='mock'){
+      $('notice').style.display='block';
+      $('notice').textContent = '离线演示模式：当前使用确定性词面哈希向量，回答为检索命中的原文片段而非大模型生成，仅用于验证链路完整性，不代表真实语义检索效果。在 .env 配置 EMBED_PROVIDER / LLM_PROVIDER 并重启即可切换到真实模型。';
+    } else { $('notice').style.display='none'; }
+    fillConfig(s.config);
+  }catch(e){ $('badges').innerHTML = `<span class="badge warn">服务未就绪：${esc(e.message)}</span>`; }
+}
+
+async function refreshDocs(){
+  try{
+    const d = await api('/api/documents');
+    const list = $('docList');
+    if(!d.documents.length){ list.innerHTML = '<div class="empty">尚未建库</div>'; return; }
+    list.innerHTML = d.documents.map(x => `<div class="doc-item">
+      <span class="name" title="${esc(x.filename)}">${esc(x.filename)}</span>
+      <span class="n">${x.chunk_count} 块</span>
+      <button class="del" data-id="${esc(x.doc_id)}" title="删除">×</button></div>`).join('');
+    list.querySelectorAll('.del').forEach(b => b.onclick = async () => {
+      await api('/api/documents/'+b.dataset.id, {method:'DELETE'}); refreshDocs(); refreshStatus();
+    });
+  }catch(e){ console.warn(e); }
+}
+
+function fillConfig(c){
+  if(!c) return;
+  $('cfg_dense').checked = !!c.use_dense;
+  $('cfg_sparse').checked = !!c.use_sparse;
+  $('cfg_rerank').checked = !!c.use_rerank;
+  $('cfg_rewrite').checked = !!c.use_rewrite;
+  $('cfg_parent').checked = !!c.enable_parent_chunk;
+  $('cfg_k').value = c.rrf_k;
+  $('cfg_topk').value = c.final_top_k;
+  $('cfg_thr').value = c.min_relevance_score;
+}
+function cfgPayload(){ return {
+  use_dense: $('cfg_dense').checked, use_sparse: $('cfg_sparse').checked,
+  use_rerank: $('cfg_rerank').checked,
+  use_rewrite: $('cfg_rewrite').checked, enable_parent_chunk: $('cfg_parent').checked,
+  rrf_k: Number($('cfg_k').value)||60, final_top_k: Number($('cfg_topk').value)||5,
+  min_relevance_score: Number($('cfg_thr').value)||0 }; }
+async function pushConfig(){
+  try{ const r = await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(cfgPayload())}); state.config = r.config; }
+  catch(e){ alert('参数更新失败：'+e.message); }
+}
+['cfg_dense','cfg_sparse','cfg_rerank','cfg_rewrite','cfg_parent','cfg_k','cfg_topk','cfg_thr']
+  .forEach(id => $(id).addEventListener('change', pushConfig));
+
+$('fileInput').onchange = async e => {
+  if(!e.target.files.length) return;
+  const fd = new FormData(); for(const f of e.target.files) fd.append('files', f);
+  try{ const r = await api('/api/ingest',{method:'POST',body:fd});
+    await refreshDocs(); await refreshStatus();
+    toast(`建库完成：${r.documents} 篇文档 / ${r.chunks} 个分块`);
+  }catch(err){ alert('建库失败：'+err.message); }
+  e.target.value='';
+};
+$('btnSample').onclick = async () => {
+  try{ const r = await api('/api/ingest/sample',{method:'POST'});
+    await refreshDocs(); await refreshStatus();
+    toast(`示例语料已加载：${r.documents} 篇 / ${r.chunks} 块`);
+  }catch(e){ alert('加载失败：'+e.message); }
+};
+$('btnReset').onclick = async () => {
+  if(!confirm('确定清空本地索引？源码与 .env 不受影响。')) return;
+  await api('/api/reset',{method:'POST'}); refreshDocs(); refreshStatus(); toast('索引已清空');
+};
+$('btnClear').onclick = async () => {
+  await api('/api/session/clear?session_id='+state.sessionId,{method:'POST'});
+  state.sessionId = Math.random().toString(36).slice(2,12);
+  $('chat').innerHTML = ''; $('sessionLabel').textContent = '新会话';
+};
+function toast(msg){
+  const el = document.createElement('div'); el.className='msg bot';
+  el.innerHTML = `<div class="avatar">i</div><div class="body"><div class="text">${esc(msg)}</div></div>`;
+  $('chat').appendChild(el); $('chat').scrollTop = $('chat').scrollHeight;
+}
+
+function addMessage(role, text){
+  const el = document.createElement('div'); el.className = 'msg '+(role==='user'?'user':'bot');
+  el.innerHTML = `<div class="avatar">${role==='user'?'我':'AI'}</div><div class="body">
+    <div class="who">${role==='user'?'你':'HybridRAG 助手'}</div>
+    <div class="text">${role==='user'?esc(text):''}</div>
+    <div class="citations"></div><div class="tools"></div></div>`;
+  $('chat').appendChild(el); $('chat').scrollTop = $('chat').scrollHeight;
+  return el;
+}
+
+async function send(){
+  const q = $('input').value.trim(); if(!q) return;
+  $('input').value=''; $('btnSend').disabled = true;
+  addMessage('user', q);
+  const box = addMessage('bot','');
+  const textEl = box.querySelector('.text'), citeEl = box.querySelector('.citations'), toolEl = box.querySelector('.tools');
+  let buffer='', answer='', trace=null, citations=[];
+  try{
+    const resp = await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question:q, session_id:state.sessionId, stream:true})});
+    if(!resp.ok) throw new Error((await resp.text()).slice(0,300));
+    const reader = resp.body.getReader(), dec = new TextDecoder();
+    while(true){
+      const {done,value} = await reader.read();
+      if(done) break;
+      buffer += dec.decode(value,{stream:true});
+      const parts = buffer.split('\n\n'); buffer = parts.pop();
+      for(const part of parts){
+        const line = part.trim(); if(!line.startsWith('data:')) continue;
+        let ev; try{ ev = JSON.parse(line.slice(5).trim()); }catch(_){ continue; }
+        if(ev.event==='delta'){ answer += ev.data.text; textEl.innerHTML = linkRefs(answer); }
+        else if(ev.event==='trace'){ trace = ev.data; }
+        else if(ev.event==='done'){ trace = ev.data.trace; citations = ev.data.citations||[]; }
+        else if(ev.event==='error'){ textEl.innerHTML += `<div style="color:#b91c1c">${esc(ev.data.message)}</div>`; }
+        $('chat').scrollTop = $('chat').scrollHeight;
+      }
+    }
+    if(!answer && !citations.length) textEl.textContent = '（无响应，请检查服务日志）';
+  }catch(e){ textEl.innerHTML += `<div style="color:#b91c1c">请求失败：${esc(e.message)}</div>`; }
+  $('btnSend').disabled = false;
+  $('sessionLabel').textContent = '会话 ' + state.sessionId;
+
+  citeEl.innerHTML = citations.map(c => `<details class="cite">
+    <summary><span class="idx">[${c.index}]</span><span class="src">${esc(c.source)}${c.heading_path?' / '+esc(c.heading_path):''}${c.page?' 第'+c.page+'页':''}</span>
+      <span class="score">score ${c.score}</span></summary>
+    <div class="content">${esc(c.text)}</div></details>`).join('');
+  if(trace){
+    const btn = document.createElement('button'); btn.className='btn sm'; btn.textContent='检索详情';
+    btn.onclick = () => showTrace(trace); toolEl.appendChild(btn);
+    if(trace.abstained){ const tag=document.createElement('span');
+      tag.className='badge warn'; tag.textContent='低置信已拒答'; toolEl.appendChild(tag); }
+    state.traces.push(trace);
+  }
+}
+
+function showTrace(t){
+  const stages = t.stages_ms||{};
+  const max = Math.max(1,...Object.values(stages));
+  const stageHtml = Object.entries(stages).map(([k,v]) => `<div style="margin-bottom:9px">
+    <div class="kv"><span>${esc(k)}</span><span>${v} ms</span></div>
+    <div class="bar"><i style="width:${Math.min(100,v/max*100)}%"></i></div></div>`).join('');
+  const hitHtml = (t.hits||[]).map((h,i) => `<div class="hit">
+    <div class="h"><span>#${i+1} ${esc(h.source)}${h.heading_path?' / '+esc(h.heading_path):''}</span>
+      <span>score ${h.score}</span></div>
+    <div class="h"><span>dense rank ${h.dense_rank??'-'} · sparse rank ${h.sparse_rank??'-'}</span>
+      <span>cos ${(h.score??0).toFixed(4)}</span></div>
+    <div class="t">${esc(h.text)}</div></div>`).join('') || '<div class="empty">无命中</div>';
+  $('drawerBody').innerHTML = `
+    <div class="trace-block"><h4>问题</h4><div class="hint">${esc(t.question)}</div></div>
+    <div class="trace-block"><h4>改写后的检索查询</h4>
+      ${(t.rewritten_queries||[]).map(q=>`<div class="kv"><span>${esc(q)}</span><span></span></div>`).join('')}</div>
+    <div class="trace-block"><h4>各阶段耗时</h4>${stageHtml}</div>
+    <div class="trace-block"><h4>命中片段 · ${(t.hits||[]).length} 条</h4>${hitHtml}</div>
+    <div class="trace-block"><h4>运行信息</h4>
+      <div class="kv"><span>模式</span><span>${esc(t.mode)}</span></div>
+      <div class="kv"><span>总耗时</span><span>${t.total_ms} ms</span></div>
+      <div class="kv"><span>Prompt / Completion tokens（估算）</span><span>${t.prompt_tokens} / ${t.completion_tokens}</span></div>
+      <div class="kv"><span>是否拒答</span><span>${t.abstained?'是':'否'}</span></div></div>
+    <div class="trace-block"><h4>原始 Trace JSON</h4><pre>${esc(JSON.stringify(t,null,2))}</pre></div>`;
+  $('drawer').classList.add('open'); $('mask').classList.add('open');
+}
+$('btnClose').onclick = $('mask').onclick = () => {
+  $('drawer').classList.remove('open'); $('mask').classList.remove('open'); };
+$('btnSend').onclick = send;
+$('input').onkeydown = e => { if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } };
+
+const EXAMPLES = ['ERR-4021 怎么处理？', 'NEBULA_SYNC_INTERVAL 默认值是多少？', '专业版每月多少钱？'];
+$('welcomeExamples').innerHTML = '<span class="hint" style="margin-right:6px">试试：</span>' +
+  EXAMPLES.map(q => `<button class="btn sm" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+$('welcomeExamples').querySelectorAll('button').forEach(b => b.onclick = () => {
+  $('input').value = b.dataset.q; $('input').focus();
+});
+
+refreshStatus(); refreshDocs();
+</script>
+</body>
+</html>
