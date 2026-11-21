@@ -10,13 +10,43 @@ from datetime import datetime
 from ..config import Settings
 from ..providers import Providers
 
-DISCLAIMER = """> **重要声明**
->
-> - 若 `EMBED_PROVIDER=mock`，向量由词面哈希生成，指标只反映词面重合与链路可用性，
->   **不构成语义检索效果的证明，请勿作为真实检索效果对外引用**。
-> - 任何对外引用的数字，都应在真实 Embedding + 真实 LLM 档位下重新运行本脚本生成。
-> - 评测集为随仓库附带的演示语料，规模有限；请替换为与实际业务场景相关、由自己标注的语料后再引用。
-"""
+def runtime_disclaimer(providers: Providers, with_generation: bool = False) -> str:
+    """按实际档位生成声明。
+
+    检索指标只依赖 Embedding，生成质量与拒答才依赖 LLM；两者必须分开标注，
+    否则真实语义向量下跑出的检索结论会被 mock 档的免责声明一并否定。
+    """
+    e, llm = providers.embedder, providers.llm
+    rr = providers.reranker
+    lines = ["> **运行档位与结果适用范围**", ">"]
+    if e.name == "mock":
+        lines.append(
+            "> - Embedding：`mock`（词面哈希向量）——指标只反映词面重合与链路可用性，"
+            "**不构成语义检索效果的证明，请勿作为真实检索效果对外引用**。"
+        )
+    else:
+        lines.append(
+            f"> - Embedding：`{e.name}`（{e.dim}d，真实语义向量）——"
+            "检索指标（Hit@K / MRR / nDCG / 覆盖度 / 延迟）来自真实模型，可对外引用。"
+        )
+    if llm.name == "mock":
+        lines.append(
+            "> - LLM：`mock`（抽取式回答）——生成质量、Faithfulness 与拒答结果为降级实现，"
+            "需在真实 LLM 档位下复现后才能对外引用。"
+        )
+    else:
+        lines.append(f"> - LLM：`{llm.name}`——生成质量指标来自真实模型调用。")
+    if rr is None or rr.name == "none":
+        lines.append("> - Rerank：未配置，消融组中的重排步骤未生效，主结果表已标注「降级」。")
+    else:
+        lines.append(f"> - Rerank：`{rr.name}`，重排步骤已生效。")
+    if with_generation:
+        lines.append("> - 本次开启生成评测，会对每个样本调用 LLM，注意额度与耗时。")
+    lines.append(
+        "> - 评测集为随仓库附带的演示语料，规模有限；请替换为与实际业务场景相关、"
+        "由自己标注的语料后再引用结论。"
+    )
+    return "\n".join(lines)
 
 
 def _fmt(v, suffix="") -> str:
@@ -101,6 +131,13 @@ def render_ablation_report(
             "- 精确编号类问题（错误码、参数名、金额）通常由 BM25 路拉回；同义表述类问题更依赖向量路，"
             "可在下方分组结果中核对。",
         ]
+        if b >= 0.99 and h >= 0.99:
+            lines += [
+                "",
+                f"> **指标饱和提示**：两组 Hit@{k} 均达到 {b:.4f}，当前评测集在该档位下缺乏区分度，"
+                "不能据此判断策略优劣。建议补充难例（同义改写、跨文档多跳、含干扰项的近似表述）、"
+                "扩大样本量，或改用 Hit@1 / MRR / nDCG 观察排序差异。",
+            ]
         if providers.embedder.name == "mock":
             lines += [
                 "",
@@ -142,7 +179,7 @@ def render_ablation_report(
         "",
         "完整数值与逐条明细见同目录下同名 `.json` 文件。",
         "",
-        DISCLAIMER,
+        runtime_disclaimer(providers, with_generation),
     ]
     return "\n".join(lines)
 
@@ -177,5 +214,7 @@ def render_abstain_report(result: dict, s: Settings, providers: Providers) -> st
         "",
         "> 拒答依赖语义相似度阈值，mock 档位下余弦分数分布与真实 Embedding 完全不同，"
         "阈值必须在真实模型下重新标定。",
+        "",
+        runtime_disclaimer(providers),
     ]
     return "\n".join(lines)

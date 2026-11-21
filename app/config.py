@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 1024
 
     # Embedding
-    embed_provider: str = "mock"  # mock | openai_compat | local
+    embed_provider: str = "mock"  # mock | openai_compat | fastembed | local
     embed_base_url: str = "https://api.siliconflow.cn/v1"
     embed_api_key: str = ""
     embed_model: str = "BAAI/bge-m3"
@@ -74,10 +74,29 @@ class Settings(BaseSettings):
     max_context_chars: int = 6000
     stream_enabled: bool = True
 
+    # 本地权重下载镜像（EMBED_PROVIDER=local / RERANK_PROVIDER=local 时生效）
+    hf_endpoint: str = "https://hf-mirror.com"
+
     # 路径
     data_dir: str = "./var"
     sample_dir: str = "./data/sample"
     golden_set: str = "./evals/golden_set.jsonl"
+
+    # --------------------------------------------------------
+    # 密钥回退：同一厂商一个 Key 通常可通用于三类接口。
+    # 只在对应字段为空时回退；不同厂商分别填写时互不影响。
+    # --------------------------------------------------------
+    @property
+    def effective_llm_api_key(self) -> str:
+        return self.llm_api_key or self.embed_api_key or self.rerank_api_key
+
+    @property
+    def effective_embed_api_key(self) -> str:
+        return self.embed_api_key or self.llm_api_key or self.rerank_api_key
+
+    @property
+    def effective_rerank_api_key(self) -> str:
+        return self.rerank_api_key or self.embed_api_key or self.llm_api_key
 
     def resolve(self, p: str | Path) -> Path:
         q = Path(p)

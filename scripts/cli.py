@@ -97,6 +97,53 @@ def cmd_status(args) -> None:
     }, ensure_ascii=False, indent=2))
 
 
+def cmd_doctor(args) -> None:
+    """静态自检：不加载模型、不发起网络请求，只核对配置与已有索引是否自洽。
+
+    用于真实模型档位切换前后的第一道检查：密钥是否齐备、索引维度是否匹配。
+    """
+    s = get_settings()
+    env_path = s.resolve(".env")
+    checks: list[tuple[str, bool, str]] = [
+        (".env 存在", env_path.exists(), str(env_path)),
+    ]
+
+    for label, provider, key in (
+        ("LLM 密钥", s.llm_provider, s.effective_llm_api_key),
+        ("Embedding 密钥", s.embed_provider, s.effective_embed_api_key),
+        ("Rerank 密钥", s.rerank_provider, s.effective_rerank_api_key),
+    ):
+        if provider == "openai_compat":
+            checks.append((
+                label, bool(key),
+                "已配置（可来自其他接口的复用密钥）" if key else "缺失，请在 .env 填入 *_API_KEY",
+            ))
+
+    meta = s.index_dir / "vector_meta.json"
+    if meta.exists():
+        dim = json.loads(meta.read_text(encoding="utf-8")).get("dim")
+        ok = dim == s.embed_dim
+        checks.append((
+            "索引维度一致", ok,
+            f"索引 {dim}d / 配置 {s.embed_dim}d" + ("" if ok else "，需先执行 cli reset 重建索引"),
+        ))
+    else:
+        checks.append(("索引状态", True, "尚未建库，评测时会自动从示例语料建库"))
+
+    for name, ok, detail in checks:
+        print(f"[{'OK' if ok else '!!'}] {name}: {detail}")
+
+    print(
+        "\n档位： "
+        f"embed={s.embed_provider}({s.embed_dim}d) · llm={s.llm_provider} · "
+        f"rerank={s.rerank_provider} · 向量后端={s.vector_backend}"
+    )
+    print("提示：切换 Embedding 模型后必须 `cli reset` 重建索引；"
+          "`evaluate --with-generation` 会对每个样本调用 LLM，注意额度与耗时。")
+    if any(not ok for _, ok, _ in checks):
+        raise SystemExit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="HybridRAG 知识库问答系统")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -128,6 +175,9 @@ def main() -> None:
 
     p = sub.add_parser("status", help="查看当前运行档位")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("doctor", help="静态自检配置与索引维度（不加载模型）")
+    p.set_defaults(func=cmd_doctor)
 
     args = parser.parse_args()
     args.func(args)

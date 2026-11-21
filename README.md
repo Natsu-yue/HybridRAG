@@ -75,7 +75,15 @@ python -m pytest tests -q
 
 ### 档位 1：接入云 API（推荐，效果最好）
 
-编辑 `.env`，以下为硅基流动示例（BGE-M3 与重排模型有免费额度；DeepSeek / 智谱 / 任意 OpenAI 兼容中转同理，只需换 BASE_URL / MODEL / KEY）：
+直接从完整样例起步：
+
+```bash
+cp .env.real.example .env      # 然后只填 LLM_API_KEY
+python -m scripts.cli doctor   # 静态自检密钥与索引维度，不加载模型、不发请求
+make real-eval                 # reset → ingest → evaluate --suite all --with-generation
+```
+
+同一厂商的 Key 可通用于三类接口：只填 `LLM_API_KEY` 即可，`EMBED_API_KEY` / `RERANK_API_KEY` 为空时会自动回退复用；若三类接口分属不同厂商，再分别填写各自的 `*_BASE_URL` 与 `*_API_KEY`。以下为硅基流动示例（BGE-M3 与重排模型有免费额度；DeepSeek / 智谱 / 任意 OpenAI 兼容中转同理）：
 
 ```dotenv
 LLM_PROVIDER=openai_compat
@@ -85,27 +93,45 @@ LLM_MODEL=deepseek-ai/DeepSeek-V3
 
 EMBED_PROVIDER=openai_compat
 EMBED_BASE_URL=https://api.siliconflow.cn/v1
-EMBED_API_KEY=sk-xxxx
 EMBED_MODEL=BAAI/bge-m3
 EMBED_DIM=1024                    # 必须等于模型真实维度
 
-RERANK_PROVIDER=openai_compat     # 可选；不配置则跳过精排
+RERANK_PROVIDER=openai_compat
 RERANK_BASE_URL=https://api.siliconflow.cn/v1
-RERANK_API_KEY=sk-xxxx
 RERANK_MODEL=BAAI/bge-reranker-v2-m3
-USE_RERANK=true
+USE_RERANK=false                  # 消融实验的 D/E 组会临时打开
 ```
 
-> **切换 Embedding 模型必须重建索引**：`python -m scripts.cli reset && python -m scripts.cli ingest --path data/sample`。程序会校验维度不一致并明确报错，不会静默产出错误结果。
+> **切换 Embedding 模型必须重建索引**：`python -m scripts.cli reset && python -m scripts.cli ingest --path data/sample`。`doctor` 会比对已有索引维度与 `EMBED_DIM`，不一致时直接提示先 reset，不会静默产出错误结果。
+>
+> `RERANK_PROVIDER` 决定是否加载重排模型，`USE_RERANK` 只是运行时开关。D/E 组会临时打开 `USE_RERANK`，因此要真正验证精排收益，必须在 `.env` 配置 provider；否则报告会如实标注「降级」。
 
 其他云厂商：DeepSeek 用 `https://api.deepseek.com/v1` + `deepseek-chat`；智谱用 `https://open.bigmodel.cn/api/paas/v4` + `glm-4-flash`。因为全部走 OpenAI 兼容协议，切换不改一行代码。
 
 ### 档位 2：完全本地离线（数据不出本机）
 
+**只要真实语义检索指标时，不需要 Ollama、也不需要任何 Key**：装轻量 ONNX Embedding 即可，检索评测不调用 LLM。
+
 ```bash
-pip install -r requirements-optional.txt      # sentence-transformers 等，首次会下载模型权重
-ollama pull qwen2.5:7b
-ollama serve
+make install-fastembed                      # 或 pip install "fastembed>=0.4,<1"
+cp .env.example .env
+# 在 .env 中设置：
+#   EMBED_PROVIDER=fastembed
+#   EMBED_MODEL=BAAI/bge-small-zh-v1.5     512 维中文模型，ONNX 权重约 90 MB
+#   EMBED_DIM=512
+#   HF_ENDPOINT=https://hf-mirror.com      国内镜像；启用时会自动关闭 hf_xet
+#   LLM_PROVIDER=mock                      生成仍用抽取式，不影响检索指标
+python -m scripts.cli doctor
+make local-eval                             # reset → ingest → evaluate --suite all
+```
+
+BGE 类模型对查询语句需要检索前缀，检索层会自动走 `embed_query`，文档侧仍走 `embed`。报告会标注「检索指标来自真实语义向量、生成与拒答为降级实现」，两类结论分开，不会互相污染。
+
+若还要本地生成与重排（会引入 PyTorch 与数 GB 权重）：
+
+```bash
+pip install "sentence-transformers>=3.0.0"
+ollama pull qwen2.5:7b && ollama serve
 ```
 
 ```dotenv
@@ -143,8 +169,9 @@ python -m scripts.cli reset && python -m scripts.cli ingest --path data/sample
 | `USE_DENSE` / `USE_SPARSE` | `true` | 单路对照组开关，也是消融实验自变量 |
 | `USE_REWRITE` / `USE_RERANK` | `false` | 查询改写与精排开关 |
 | `MIN_RELEVANCE_SCORE` | `0.0` | 拒答阈值，`0` 表示关闭；**需在真实 Embedding 下重新标定** |
+| `HF_ENDPOINT` | `https://hf-mirror.com` | 本地权重下载镜像，仅在 `*_PROVIDER=local` 时生效 |
 
-完整注释见 [`.env.example`](.env.example)。Web 界面左侧可以实时开关这些参数，改完直接提问即可对比。
+完整注释见 [`.env.example`](.env.example)（离线档）与 [`.env.real.example`](.env.real.example)（真实模型档）。Web 界面左侧可以实时开关检索参数，改完直接提问即可对比。
 
 ---
 
@@ -214,7 +241,9 @@ HybridRAG/
 6. **降级设计**：Rerank 服务异常时自动退回融合排序，LLM 改写失败时退回规则改写，向量库维度不匹配时明确报错而不是静默出错。旁路服务不允许拖垮主链路。
 7. **增量索引**：`doc_id` 由文件名稳定哈希生成，同名文档重传先删旧 chunk 与对应向量再写入；BM25 采用全量重建（演示级语料下开销可忽略，生产可换 Elasticsearch / Qdrant sparse）。
 
-更完整的设计推导见 [`docs/架构设计.md`](docs/架构设计.md)，常见问题见 [`docs/技术问答.md`](docs/技术问答.md)。
+更完整的设计推导见 [`docs/架构设计.md`](docs/架构设计.md)，评测定义见 [`docs/评测方法.md`](docs/评测方法.md)，
+每轮真实模型的实跑结果、发现的问题与下一轮方向见 [`docs/迭代记录.md`](docs/迭代记录.md)，
+常见问题见 [`docs/技术问答.md`](docs/技术问答.md)。
 
 ---
 

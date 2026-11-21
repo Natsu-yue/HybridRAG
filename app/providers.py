@@ -5,14 +5,19 @@
 - LLM      : 消息列表 -> 文本（支持流式）
 - Reranker : (query, docs) -> 相关性分数
 
-三种运行档位：
+四种运行档位：
   1) 全 mock        ：零 Key / 零 Docker / 零模型下载，链路完整可跑（仅演示，不代表真实效果）
   2) 云 API         ：OpenAI 兼容协议，DeepSeek / 智谱 / 硅基流动 / 任意中转均可
-  3) 本地离线       ：Ollama（LLM）+ sentence-transformers（Embedding/Rerank），数据不出本机
+  3) 轻量真实检索   ：fastembed + ONNX（约 90 MB 权重），零 Key、零 PyTorch
+  4) 本地离线       ：Ollama（LLM）+ sentence-transformers（Embedding/Rerank），数据不出本机
+
+密钥回退：同一厂商通常一个 Key 就能同时调用 LLM / Embedding / Rerank，
+因此任一 *_API_KEY 为空时会回退到其他已填写的 Key；不同厂商分别填写时互不影响。
 """
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from dataclasses import dataclass
 from typing import Iterator, Protocol, Sequence
@@ -58,6 +63,18 @@ class Reranker(Protocol):
     def rerank(self, query: str, texts: Sequence[str]) -> list[float]: ...
 
 
+def _use_hf_mirror(s: Settings) -> None:
+    """本地权重档位：默认走国内可访问的 HF 镜像，尊重用户已设置的环境变量。
+
+    hf-mirror 不支持 hf_xet 的 CAS 加速通道，启用镜像时需关闭 xet，
+    否则大权重文件会卡在 cas-server.xethub.hf.co 上导致下载失败。
+    """
+    if s.hf_endpoint:
+        os.environ.setdefault("HF_ENDPOINT", s.hf_endpoint)
+        if "hf-mirror" in s.hf_endpoint:
+            os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
+
 # ============================================================
 # Embedding
 # ============================================================
@@ -65,7 +82,7 @@ class MockEmbedder:
     """离线演示：中文分词 + hashing trick 生成确定性向量。
 
     只反映词面重合，不具备语义泛化能力。用于让整个链路在无任何外部依赖时
-    可以跑通、可以写测试、可以录演示 GIF；**不可用于产出对外引用的评测指标**。
+    可以跑通、可以写测试；**不可用于产出对外引用的检索指标**。
     """
 
     name = "mock"
@@ -109,13 +126,14 @@ class OpenAICompatEmbedder:
     name = "openai_compat"
 
     def __init__(self, s: Settings):
-        if not s.embed_api_key:
+        key = s.effective_embed_api_key
+        if not key:
             raise ValueError(
-                "EMBED_PROVIDER=openai_compat 但未配置 EMBED_API_KEY。"
+                "EMBED_PROVIDER=openai_compat 但未配置 EMBED_API_KEY（或可复用的 LLM_API_KEY）。"
                 "请在 .env 填入密钥，或改用 EMBED_PROVIDER=mock / local。"
             )
         self.client = OpenAI(
-            base_url=s.embed_base_url, api_key=s.embed_api_key, timeout=s.llm_timeout
+            base_url=s.embed_base_url, api_key=key, timeout=s.llm_timeout
         )
         self.model = s.embed_model
         self.dim = s.embed_dim
@@ -127,6 +145,8 @@ class OpenAICompatEmbedder:
             batch = [t if t.strip() else " " for t in texts[start : start + self.batch_size]]
             resp = self.client.embeddings.create(model=self.model, input=batch)
             vectors.extend(d.embedding for d in sorted(resp.data, key=lambda d: d.index))
+        if not vectors:
+            return np.zeros((0, self.dim), dtype=np.float32)
         arr = np.asarray(vectors, dtype=np.float32)
         if arr.shape[1] != self.dim:
             raise ValueError(
@@ -144,6 +164,7 @@ class LocalEmbedder:
     name = "local"
 
     def __init__(self, s: Settings):
+        _use_hf_mirror(s)
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:
@@ -151,7 +172,14 @@ class LocalEmbedder:
                 "EMBED_PROVIDER=local 需要 sentence-transformers："
                 "pip install -r requirements-optional.txt"
             ) from exc
-        self.model = SentenceTransformer(s.embed_model)
+        try:
+            self.model = SentenceTransformer(s.embed_model)
+        except Exception as exc:
+            raise RuntimeError(
+                f"本地 Embedding 模型加载失败：{s.embed_model}。"
+                f"首次运行需下载权重（HF_ENDPOINT={os.environ.get('HF_ENDPOINT', '')}），"
+                "也可把 EMBED_MODEL 指向本地已下载的绝对路径。原始错误：" + str(exc)
+            ) from exc
         real_dim = self.model.get_sentence_embedding_dimension()
         self.dim = int(real_dim) if real_dim else s.embed_dim
         if self.dim != s.embed_dim:
@@ -160,6 +188,62 @@ class LocalEmbedder:
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         arr = self.model.encode(list(texts), normalize_embeddings=True, show_progress_bar=False)
         return np.asarray(arr, dtype=np.float32)
+
+
+class FastEmbedder:
+    """轻量本地 Embedding：fastembed + ONNX Runtime，不依赖 PyTorch。
+
+    BAAI/bge-small-zh-v1.5 权重约 90 MB、512 维，零 API Key 即可产出真实语义向量。
+    查询侧走 query_embed（自动加 BGE 检索前缀），文档侧走 embed，避免短查询与
+    长文档在同一语义空间里错配。
+    """
+
+    name = "fastembed"
+
+    def __init__(self, s: Settings):
+        _use_hf_mirror(s)
+        try:
+            from fastembed import TextEmbedding
+        except ImportError as exc:
+            raise ImportError(
+                "EMBED_PROVIDER=fastembed 需要 fastembed："
+                "pip install -r requirements-optional.txt"
+            ) from exc
+        cache = s.resolve(s.data_dir) / "fastembed"
+        cache.mkdir(parents=True, exist_ok=True)
+        try:
+            self.model = TextEmbedding(model_name=s.embed_model, cache_dir=str(cache))
+        except Exception as exc:
+            raise RuntimeError(
+                f"本地 ONNX Embedding 加载失败：{s.embed_model}。"
+                f"首次运行需下载权重（HF_ENDPOINT={os.environ.get('HF_ENDPOINT', '')}）。"
+                "原始错误：" + str(exc)
+            ) from exc
+        probe = np.asarray(
+            next(iter(self.model.embed(["维度探测"]))), dtype=np.float32
+        ).reshape(-1)
+        self.dim = int(probe.shape[0])
+        if self.dim != s.embed_dim:
+            log.warning("模型维度 %s 与 EMBED_DIM=%s 不一致，已按模型真实维度覆盖", self.dim, s.embed_dim)
+
+    @staticmethod
+    def _normalize(arr: np.ndarray) -> np.ndarray:
+        arr = np.asarray(arr, dtype=np.float32)
+        norms = np.linalg.norm(arr, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        return arr / norms
+
+    def embed(self, texts: Sequence[str]) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        return self._normalize(np.asarray(list(self.model.embed(list(texts))), dtype=np.float32))
+
+    def embed_query(self, texts: Sequence[str]) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        return self._normalize(
+            np.asarray(list(self.model.query_embed(list(texts))), dtype=np.float32)
+        )
 
 
 # ============================================================
@@ -182,10 +266,10 @@ class OpenAICompatLLM:
 
     def __init__(self, s: Settings, base_url: str | None = None, api_key: str | None = None):
         url = base_url or s.llm_base_url
-        key = api_key or s.llm_api_key
+        key = api_key or s.effective_llm_api_key
         if not key:
             raise ValueError(
-                "LLM_PROVIDER=openai_compat 但未配置 LLM_API_KEY。"
+                "LLM_PROVIDER=openai_compat 但未配置 LLM_API_KEY（或可复用的 EMBED_API_KEY）。"
                 "请填 .env，或改用 LLM_PROVIDER=mock。"
             )
         self.client = OpenAI(base_url=url, api_key=key, timeout=s.llm_timeout)
@@ -236,11 +320,11 @@ class OpenAICompatReranker:
 
     def __init__(self, s: Settings):
         self.url = s.rerank_base_url.rstrip("/") + "/rerank"
-        self.api_key = s.rerank_api_key or s.embed_api_key
+        self.api_key = s.effective_rerank_api_key
         self.model = s.rerank_model
         self.timeout = s.llm_timeout
         if not self.api_key:
-            raise ValueError("RERANK_PROVIDER=openai_compat 需要 RERANK_API_KEY 或 EMBED_API_KEY")
+            raise ValueError("RERANK_PROVIDER=openai_compat 需要 RERANK_API_KEY 或任一可复用密钥")
 
     def rerank(self, query: str, texts: Sequence[str]) -> list[float]:
         payload = {
@@ -269,6 +353,7 @@ class LocalReranker:
     name = "local"
 
     def __init__(self, s: Settings):
+        _use_hf_mirror(s)
         try:
             from sentence_transformers import CrossEncoder
         except ImportError as exc:
@@ -276,7 +361,14 @@ class LocalReranker:
                 "RERANK_PROVIDER=local 需要 sentence-transformers："
                 "pip install -r requirements-optional.txt"
             ) from exc
-        self.model = CrossEncoder(s.rerank_model, max_length=512)
+        try:
+            self.model = CrossEncoder(s.rerank_model, max_length=512)
+        except Exception as exc:
+            raise RuntimeError(
+                f"本地 Rerank 模型加载失败：{s.rerank_model}。"
+                f"首次运行需下载权重（HF_ENDPOINT={os.environ.get('HF_ENDPOINT', '')}），"
+                "也可把 RERANK_MODEL 指向本地已下载的绝对路径。原始错误：" + str(exc)
+            ) from exc
 
     def rerank(self, query: str, texts: Sequence[str]) -> list[float]:
         pairs = [(query, t) for t in texts]
@@ -309,8 +401,13 @@ def build_providers(s: Settings) -> Providers:
         embedder = OpenAICompatEmbedder(s)
     elif s.embed_provider == "local":
         embedder = LocalEmbedder(s)
+    elif s.embed_provider == "fastembed":
+        embedder = FastEmbedder(s)
     else:
-        raise ValueError(f"未知 EMBED_PROVIDER: {s.embed_provider}")
+        raise ValueError(
+            f"未知 EMBED_PROVIDER: {s.embed_provider}"
+            "（可选 mock / openai_compat / fastembed / local）"
+        )
 
     # ---- LLM ----
     if s.llm_provider == "mock":

@@ -4,7 +4,13 @@
 # 生产级向量库后端（VECTOR_BACKEND=qdrant）
 qdrant-client>=1.10.0
 
-# 本地 Embedding / Rerank（EMBED_PROVIDER=local 或 RERANK_PROVIDER=local）
-# 注意：首次运行会下载数 GB 模型权重，权重目录已由 .gitignore 排除
-sentence-transformers>=3.0.0
-FlagEmbedding>=1.2.0
+# 轻量本地 Embedding（推荐，EMBED_PROVIDER=fastembed）
+# 走 ONNX Runtime，不引入 PyTorch；BAAI/bge-small-zh-v1.5 权重约 90 MB，512 维
+# 零 API Key 即可跑出真实语义检索指标，权重由 fastembed 缓存，目录已被 .gitignore 排除
+fastembed>=0.4,<1
+
+# 重量级本地 Embedding / Rerank（EMBED_PROVIDER=local 或 RERANK_PROVIDER=local）
+# 会引入 PyTorch 与数 GB 模型权重，默认不安装；仅需要本地 Cross-Encoder 精排时单独执行：
+#   pip install "sentence-transformers>=3.0.0" FlagEmbedding
+# sentence-transformers>=3.0.0
+# FlagEmbedding>=1.2.0

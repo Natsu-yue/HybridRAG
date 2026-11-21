@@ -65,7 +65,10 @@ class Retriever:
         for q in queries:
             if s.use_dense:
                 t = time.perf_counter()
-                qv = self.providers.embedder.embed([q])[0]
+                # BGE 类模型要求查询侧加检索前缀；提供 embed_query 的 Provider 走专用入口，
+                # 其余（mock / OpenAI 兼容）仍用统一 embed，保持接口向后兼容。
+                embed_query = getattr(self.providers.embedder, "embed_query", None)
+                qv = (embed_query or self.providers.embedder.embed)([q])[0]
                 stages["embed_ms"] += (time.perf_counter() - t) * 1000
 
                 t = time.perf_counter()
