@@ -141,7 +141,10 @@ class Retriever:
             )
 
         # ---------- 6. 低置信拒答判定 ----------
-        best_dense = max((h.dense_score for h in hits), default=0.0)
+        # 必须用融合/重排前的原始 dense 分：重排后 Top-K 可能被 BM25 高分但
+        # dense 分为 0 的块占据，用 hits 里的 dense_score 会把「有语义依据」
+        # 误判成「无依据」。dense_scores 保存全部召回块的原始分，不受重排影响。
+        best_dense = max(dense_scores.values(), default=0.0) if s.use_dense else 0.0
         abstained = not hits or (
             s.use_dense and s.enable_abstain and s.min_relevance_score > 0
             and best_dense < s.min_relevance_score
