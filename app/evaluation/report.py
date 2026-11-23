@@ -203,17 +203,23 @@ def render_abstain_report(result: dict, s: Settings, providers: Providers) -> st
     ]
     for r in rows:
         lines.append(f"| {r['question']} | {'是' if r['abstained'] else '否'} | {r.get('reason','')} |")
-    if s.min_relevance_score <= 0:
+    if s.min_relevance_score <= 0 and providers.llm.name == "mock":
         lines += [
             "",
-            "> **本次结果不构成能力结论**：`MIN_RELEVANCE_SCORE=0` 表示拒答机制关闭，"
-            "准确率为 0 是配置所致而非模型缺陷。请先在真实 Embedding 下标定阈值，"
-            "写入 `.env` 的 `MIN_RELEVANCE_SCORE` 后重新评测。",
+            "> **本次结果不构成能力结论**：`MIN_RELEVANCE_SCORE=0` 且 LLM 为 mock 抽取式，"
+            "既无相似度阈值拦截也无模型拒答判断，准确率为 0 是配置所致而非模型缺陷。",
+        ]
+    elif s.min_relevance_score <= 0:
+        lines += [
+            "",
+            "> **阈值未启用，结果来自 LLM 拒答判断**：`MIN_RELEVANCE_SCORE=0` 表示未做相似度拦截，"
+            "本次拒答由真实 LLM 依据 Prompt 中的「无依据时拒答」规则判定。"
+            "该结果反映模型遵循指令的能力；若需相似度层的召回拒答，请标定阈值后重跑。",
         ]
     lines += [
         "",
-        "> 拒答依赖语义相似度阈值，mock 档位下余弦分数分布与真实 Embedding 完全不同，"
-        "阈值必须在真实模型下重新标定。",
+        "> 若启用相似度阈值，mock 档位下余弦分数分布与真实 Embedding 完全不同，"
+        "阈值必须在真实模型下重新标定；本评测集仅 5 条，样本量不足以形成能力结论。",
         "",
         runtime_disclaimer(providers),
     ]

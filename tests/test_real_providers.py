@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from app.config import Settings
-from app.evaluation.report import runtime_disclaimer
+from app.evaluation.report import render_abstain_report, runtime_disclaimer
 from app.providers import (
     MockEmbedder,
     NoopReranker,
@@ -238,3 +238,38 @@ def test_disclaimer_marks_fastembed_rerank_as_active():
     )
     assert "重排步骤已生效" in text
     assert "未配置" not in text
+
+
+def test_abstain_report_threshold_zero_with_real_llm_does_not_claim_zero():
+    """阈值为 0 但 LLM 真实时，不应写死「准确率为 0 是配置所致」。"""
+    class _RealLLM:
+        name = "openai_compat"
+
+    class _RealEmbed:
+        name = "openai_compat"
+        dim = 1024
+
+    result = {
+        "accuracy": 1.0,
+        "details": [{"question": "无依据问题？", "abstained": True, "reason": "无依据"}],
+    }
+    text = render_abstain_report(
+        result, cfg(min_relevance_score=0.0),
+        Providers(_RealEmbed(), _RealLLM(), NoopReranker()),
+    )
+    assert "拒答准确率：1.0000" in text
+    assert "结果来自 LLM 拒答判断" in text
+    assert "准确率为 0 是配置所致" not in text
+
+
+def test_abstain_report_threshold_zero_with_mock_llm_keeps_warning():
+    """阈值 0 且 mock LLM 时保留「不构成能力结论」警告。"""
+    result = {
+        "accuracy": 0.0,
+        "details": [{"question": "无依据问题？", "abstained": False, "reason": "无依据"}],
+    }
+    text = render_abstain_report(
+        result, cfg(min_relevance_score=0.0),
+        Providers(MockEmbedder(8), NullLLM(), NoopReranker()),
+    )
+    assert "本次结果不构成能力结论" in text

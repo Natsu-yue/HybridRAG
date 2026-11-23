@@ -106,7 +106,7 @@ USE_RERANK=false                  # 消融实验的 D/E 组会临时打开
 >
 > `RERANK_PROVIDER` 决定是否加载重排模型，`USE_RERANK` 只是运行时开关。D/E 组会临时打开 `USE_RERANK`，因此要真正验证精排收益，必须在 `.env` 配置 provider；否则报告会如实标注「降级」。
 
-其他云厂商：DeepSeek 用 `https://api.deepseek.com/v1` + `deepseek-chat`；智谱用 `https://open.bigmodel.cn/api/paas/v4` + `glm-4-flash`。因为全部走 OpenAI 兼容协议，切换不改一行代码。
+其他云厂商：DeepSeek 用 `https://api.deepseek.com`（结尾无 `/v1`）+ `deepseek-flash`（旧的 `deepseek-chat` 已停用）；智谱用 `https://open.bigmodel.cn/api/paas/v4` + `glm-4-flash`。因为全部走 OpenAI 兼容协议，切换不改一行代码。
 
 ### 档位 2：完全本地离线（数据不出本机）
 
