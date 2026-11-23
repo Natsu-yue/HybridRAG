@@ -89,7 +89,7 @@ make real-eval                 # reset → ingest → evaluate --suite all --wit
 LLM_PROVIDER=openai_compat
 LLM_BASE_URL=https://api.siliconflow.cn/v1
 LLM_API_KEY=sk-xxxx
-LLM_MODEL=deepseek-ai/DeepSeek-V3
+LLM_MODEL=THUDM/GLM-4-9B-0414     # 免费在架的非推理模型，响应约 0.6 秒
 
 EMBED_PROVIDER=openai_compat
 EMBED_BASE_URL=https://api.siliconflow.cn/v1
