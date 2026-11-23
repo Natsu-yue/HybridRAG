@@ -23,6 +23,7 @@ from app.providers import (
     OpenAICompatEmbedder,
     OpenAICompatReranker,
     Providers,
+    FastReranker,
 )
 
 
@@ -168,3 +169,72 @@ def test_fastembedder_uses_query_prefix_and_normalizes(monkeypatch, tmp_path):
     assert np.allclose(emb.embed(["a"]), np.full((1, 4), 0.5))
     assert np.allclose(emb.embed_query(["a"]), np.array([[1.0, 0.0, 0.0, 0.0]]))
     assert emb.embed([]).shape == (0, 4)
+
+
+# ---------------- 轻量本地 ONNX Rerank ----------------
+def test_fastreranker_returns_scores_in_input_order(monkeypatch, tmp_path):
+    """rerank 必须按输入顺序返回分数，才能与 candidate_ids 正确 zip。"""
+    import app.providers as providers
+
+    class _FakeCrossEncoder:
+        def rerank(self, query, documents, **kw):
+            # 故意返回与文档内容相关的分数，验证顺序不被内部重排
+            assert query == "测试查询"
+            docs = list(documents)
+            assert docs == ["文档甲", "文档乙", "文档丙"]
+            yield 0.1
+            yield 0.9
+            yield 0.5
+
+    fake_module = SimpleNamespace(
+        TextCrossEncoder=lambda **kw: _FakeCrossEncoder()
+    )
+    monkeypatch.setattr(providers, "_use_hf_mirror", lambda s: None)
+    monkeypatch.setitem(sys.modules, "fastembed.rerank", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "fastembed.rerank.cross_encoder", fake_module)
+
+    s = cfg(rerank_provider="fastembed", rerank_model="BAAI/bge-reranker-base", data_dir=str(tmp_path))
+    rr = providers.FastReranker(s)
+    scores = rr.rerank("测试查询", ["文档甲", "文档乙", "文档丙"])
+    assert scores == [0.1, 0.9, 0.5]
+    assert all(isinstance(x, float) for x in scores)
+    assert rr.rerank("x", []) == []
+
+
+def test_build_providers_selects_fastreranker(monkeypatch, tmp_path):
+    """rerank_provider=fastembed 必须选中 FastReranker（而非 local/openai_compat）。"""
+    import app.providers as providers
+
+    class _FakeCrossEncoder:
+        def rerank(self, query, documents, **kw):
+            yield from (0.3 for _ in documents)
+
+    monkeypatch.setattr(providers, "_use_hf_mirror", lambda s: None)
+    monkeypatch.setitem(
+        sys.modules, "fastembed.rerank.cross_encoder",
+        SimpleNamespace(TextCrossEncoder=lambda **kw: _FakeCrossEncoder()),
+    )
+    s = cfg(
+        embed_provider="mock", rerank_provider="fastembed",
+        use_rerank=True, rerank_model="BAAI/bge-reranker-base", data_dir=str(tmp_path),
+    )
+    p = providers.build_providers(s)
+    assert isinstance(p.reranker, providers.FastReranker)
+    assert p.reranker.name == "fastembed"
+    assert p.summary().find("rerank=fastembed") >= 0
+    assert p.reranker.rerank("q", ["a", "b"]) == [0.3, 0.3]
+
+
+def test_disclaimer_marks_fastembed_rerank_as_active():
+    """真实本地重排生效后，报告不应再把 D/E 组标为「降级」。"""
+    class _RealReranker:
+        name = "fastembed"
+
+        def rerank(self, query, texts):
+            return [0.5] * len(texts)
+
+    text = runtime_disclaimer(
+        Providers(_RealEmbedder(), NullLLM(), _RealReranker())
+    )
+    assert "重排步骤已生效" in text
+    assert "未配置" not in text

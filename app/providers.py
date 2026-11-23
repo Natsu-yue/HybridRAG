@@ -349,6 +349,45 @@ class OpenAICompatReranker:
         return scores
 
 
+class FastReranker:
+    """轻量本地 Cross-Encoder：fastembed + ONNX Runtime，零 Key、不依赖 PyTorch。
+
+    fastembed 0.9 起把 TextCrossEncoder 放在 fastembed.rerank.cross_encoder 子模块，
+    未从包顶层导出，因此这里显式从子模块导入。默认 BAAI/bge-reranker-base 权重约 1.1 GB，
+    与 Embedding 共用 var/fastembed 缓存目录。
+    """
+
+    name = "fastembed"
+
+    def __init__(self, s: Settings):
+        _use_hf_mirror(s)
+        try:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+        except ImportError as exc:
+            raise ImportError(
+                "RERANK_PROVIDER=fastembed 需要 fastembed>=0.4："
+                "pip install -r requirements-optional.txt"
+            ) from exc
+        cache = s.resolve(s.data_dir) / "fastembed"
+        cache.mkdir(parents=True, exist_ok=True)
+        try:
+            self.model = TextCrossEncoder(model_name=s.rerank_model, cache_dir=str(cache))
+        except Exception as exc:
+            raise RuntimeError(
+                f"本地 ONNX Rerank 模型加载失败：{s.rerank_model}。"
+                f"首次运行需下载权重（HF_ENDPOINT={os.environ.get('HF_ENDPOINT', '')}），"
+                "也可改用一个已支持的模型名。原始错误：" + str(exc)
+            ) from exc
+
+    def rerank(self, query: str, texts: Sequence[str]) -> list[float]:
+        if not texts:
+            return []
+        # TextCrossEncoder.rerank 返回与输入文档同序的 float 分数；
+        # 调用方用 zip(candidate_ids, scores) 对齐，因此这里保持顺序。
+        scores = list(self.model.rerank(query, list(texts)))
+        return [float(x) for x in scores]
+
+
 class LocalReranker:
     name = "local"
 
@@ -427,6 +466,8 @@ def build_providers(s: Settings) -> Providers:
     if s.use_rerank or s.rerank_provider != "none":
         if s.rerank_provider == "openai_compat":
             reranker = OpenAICompatReranker(s)
+        elif s.rerank_provider == "fastembed":
+            reranker = FastReranker(s)
         elif s.rerank_provider == "local":
             reranker = LocalReranker(s)
         elif s.rerank_provider != "none":

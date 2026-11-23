@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     embed_batch_size: int = 16
 
     # Rerank
-    rerank_provider: str = "none"  # none | openai_compat | local
+    rerank_provider: str = "none"  # none | openai_compat | fastembed | local
     rerank_base_url: str = "https://api.siliconflow.cn/v1"
     rerank_api_key: str = ""
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
