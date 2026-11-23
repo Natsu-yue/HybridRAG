@@ -110,7 +110,7 @@ USE_RERANK=false                  # 消融实验的 D/E 组会临时打开
 
 ### 档位 2：完全本地离线（数据不出本机）
 
-**只要真实语义检索指标时，不需要 Ollama、也不需要任何 Key**：装轻量 ONNX Embedding 即可，检索评测不调用 LLM。
+**只要真实语义检索指标时，不需要 Ollama、也不需要任何 Key**：装轻量 ONNX Embedding 即可，检索评测不调用 LLM。想要真实重排也一并零 Key 搞定——fastembed 内置 ONNX Cross-Encoder。
 
 ```bash
 make install-fastembed                      # 或 pip install "fastembed>=0.4,<1"
@@ -121,13 +121,17 @@ cp .env.example .env
 #   EMBED_DIM=512
 #   HF_ENDPOINT=https://hf-mirror.com      国内镜像；启用时会自动关闭 hf_xet
 #   LLM_PROVIDER=mock                      生成仍用抽取式，不影响检索指标
+# 打开真实本地重排（可选，首次需下载约 1.1 GB 权重）：
+#   RERANK_PROVIDER=fastembed
+#   RERANK_MODEL=BAAI/bge-reranker-base
+#   USE_RERANK=true
 python -m scripts.cli doctor
 make local-eval                             # reset → ingest → evaluate --suite all
 ```
 
-BGE 类模型对查询语句需要检索前缀，检索层会自动走 `embed_query`，文档侧仍走 `embed`。报告会标注「检索指标来自真实语义向量、生成与拒答为降级实现」，两类结论分开，不会互相污染。
+BGE 类模型对查询语句需要检索前缀，检索层会自动走 `embed_query`，文档侧仍走 `embed`。本地重排复用同一套镜像与 `var/fastembed` 缓存，`Rerank()` 按输入顺序返回分数与候选块对齐；不配置 provider 时 D/E 组会在报告里如实标注「降级」。报告始终区分「真实检索指标」与「mock 生成 / 拒答降级实现」，两类结论不会互相污染。注意本地重排逐对推理，延迟会从毫秒级升到秒级，这是用精度换耗时的取舍。
 
-若还要本地生成与重排（会引入 PyTorch 与数 GB 权重）：
+若还要本地生成（会引入 PyTorch 与数 GB 权重）：
 
 ```bash
 pip install "sentence-transformers>=3.0.0"
@@ -139,7 +143,7 @@ LLM_PROVIDER=local                            # 自动指向 http://localhost:11
 LLM_MODEL=qwen2.5:7b
 EMBED_PROVIDER=local
 EMBED_MODEL=BAAI/bge-m3
-RERANK_PROVIDER=local
+RERANK_PROVIDER=fastembed                   # 本地真实重排；换成 local 则走 sentence-transformers
 ```
 
 ### 档位 3：换生产级向量库
@@ -203,7 +207,7 @@ python -m scripts.cli evaluate --suite all --with-generation
 > 本仓库**不预置任何评测结果**。任何对外引用的指标，都应当是在配置真实 Embedding 与 LLM 后，亲自运行 `make eval` 得到的输出。
 > 离线 mock 档位生成的表格只能说明链路可运行，不代表真实语义检索效果；评测报告里也内置了同样的警示。
 
-评测集见 [`evals/golden_set.jsonl`](evals/golden_set.jsonl)（24 条）与 [`evals/abstain_set.jsonl`](evals/abstain_set.jsonl)（5 条），构造方式与指标定义详见 [`docs/评测方法.md`](docs/评测方法.md)。**建议换成与你的实际业务场景相关、由自己标注的语料**，这份示例语料只用于演示。
+评测集见 [`evals/golden_set.jsonl`](evals/golden_set.jsonl)（42 条，含同义改写、干扰数字、跨文档多跳难例）与 [`evals/abstain_set.jsonl`](evals/abstain_set.jsonl)（5 条），构造方式与指标定义详见 [`docs/评测方法.md`](docs/评测方法.md)。**建议换成与你的实际业务场景相关、由自己标注的语料**，这份示例语料只用于演示。
 
 ---
 

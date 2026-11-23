@@ -22,3 +22,21 @@
 {"id":"q22","question":"想把日志留久一点有什么办法？","type":"semantic","sources":["产品手册.md"],"must_have":["报表导出","归档","保留期可配置"],"reference_answer":"企业版可配置 180 至 730 天保留期，其他套餐需在到期前导出归档。"}
 {"id":"q23","question":"专业版的接口频率上限和默认查询超时分别是多少？","type":"multi_hop","sources":["产品手册.md"],"must_have":["50 QPS","3000 毫秒"],"reference_answer":"专业版 50 QPS，查询接口默认超时 3000 毫秒。"}
 {"id":"q24","question":"企业版和免费版在日志保留期上有什么差别？","type":"multi_hop","sources":["产品手册.md"],"must_have":["7 天","180 天","730 天"],"reference_answer":"免费版 7 天；企业版可配置 180 至 730 天。"}
+{"id": "q25", "question": "免费版一天能收 500 万条日志吗？上限到底是多少", "type": "exact", "sources": ["产品手册.md"], "must_have": ["1000 条"], "reference_answer": "免费版每日摄入上限为 1000 条事件，不是 500 万条。"}
+{"id": "q26", "question": "企业版的接口频率是不是每秒 50 次？我记不清了", "type": "exact", "sources": ["产品手册.md"], "must_have": ["500 QPS"], "reference_answer": "企业版默认 500 QPS，50 QPS 是专业版。"}
+{"id": "q27", "question": "要是这个月日志超量了，平台会直接额外扣我钱吗？", "type": "semantic", "sources": ["产品手册.md"], "must_have": ["不会自动扣费", "采样采集"], "reference_answer": "超额摄入不会自动扣费，而是先降级为采样采集并推送提醒。"}
+{"id": "q28", "question": "我能不能每周挑两天在家干活？有哪几天肯定不行", "type": "semantic", "sources": ["员工手册.md"], "must_have": ["2 天", "周二、周四"], "reference_answer": "每周最多申请 2 天远程办公，周二、周四核心协作日原则上不批准。"}
+{"id": "q29", "question": "刚来公司试用期内可以申请在家办公吗？", "type": "semantic", "sources": ["员工手册.md"], "must_have": ["试用期前 30 天"], "reference_answer": "试用期内前 30 天不开放远程办公权限。"}
+{"id": "q30", "question": "打车费是不是随便报？一千块的车费能全额给吗", "type": "exact", "sources": ["员工手册.md"], "must_have": ["200 元"], "reference_answer": "市内因公打车单笔上限 200 元，超出部分需附书面说明。"}
+{"id": "q31", "question": "我报销三万块的设备，要找哪些领导签字？最晚什么时候交单", "type": "multi_hop", "sources": ["员工手册.md"], "must_have": ["分管副总裁", "30 天内"], "reference_answer": "超过 20000 元需追加分管副总裁审批；费用发生后 30 天内提交报销单。"}
+{"id": "q32", "question": "专业版默认的查询超时是多少？另外它承诺的可用性呢", "type": "multi_hop", "sources": ["产品手册.md", "技术FAQ.md"], "must_have": ["3000 毫秒", "99.9%"], "reference_answer": "查询类接口默认超时 3000 毫秒；专业版与企业版承诺月度可用性不低于 99.9%。"}
+{"id": "q33", "question": "ERR-4021 是不是因为签名时间不对？该怎么处理", "type": "exact", "sources": ["产品手册.md", "技术FAQ.md"], "must_have": ["ERR-4021", "Retry-After"], "reference_answer": "ERR-4021 是配额或频率超限，不是签名问题；应按 Retry-After 指数退避。"}
+{"id": "q34", "question": "平台每天几点做全量备份？备份数据留多久", "type": "exact", "sources": ["产品手册.md"], "must_have": ["02:00", "30 天"], "reference_answer": "每日凌晨 02:00 执行全量备份，备份数据保留 30 天。"}
+{"id": "q35", "question": "我工作第八年了，年假是不是能休 20 天？", "type": "exact", "sources": ["员工手册.md"], "must_have": ["15 个工作日"], "reference_answer": "年假上限为 15 个工作日，工作第八年仍按上限计算。"}
+{"id": "q36", "question": "连着请病假第四天，公司要我交什么证明来着？", "type": "semantic", "sources": ["员工手册.md"], "must_have": ["二级甲等", "诊断证明"], "reference_answer": "连续病假超过 3 天需提供二级甲等及以上医院出具的诊断证明。"}
+{"id": "q37", "question": "上个月可用性只有 96%，平台赔多少？是不是 25%", "type": "exact", "sources": ["产品手册.md"], "must_have": ["95.0% 至 99.0% 补偿 25%"], "reference_answer": "可用性介于 95.0% 至 99.0% 补偿当月费用的 25%。"}
+{"id": "q38", "question": "Agent 刚启动那两分钟上报失败报什么错？超过多久要查磁盘", "type": "multi_hop", "sources": ["技术FAQ.md"], "must_have": ["ERR-7100", "5 分钟"], "reference_answer": "首次启动约 2 分钟索引构建期间返回 ERR-7100；若 5 分钟后仍未恢复应检查磁盘与写权限。"}
+{"id": "q39", "question": "我调休的那天能同时算成年假吗？调休最晚什么时候用完", "type": "semantic", "sources": ["员工手册.md"], "must_have": ["不可叠加", "90 天"], "reference_answer": "调休与年假不可叠加用于同一天；调休需在加班发生后 90 天内使用完毕。"}
+{"id": "q40", "question": "把采样率设成 0.1 是采集全部事件吗？批量最大能设多少", "type": "multi_hop", "sources": ["技术FAQ.md"], "must_have": ["仅采集 10% 事件", "最大 1000 条"], "reference_answer": "NEBULA_SAMPLE_RATE=0.1 表示仅采集 10% 事件；NEBULA_BATCH_SIZE 最大 1000 条。"}
+{"id": "q41", "question": "离职的时候没休完的假怎么办，工资按什么算", "type": "semantic", "sources": ["员工手册.md"], "must_have": ["日工资折算", "实际出勤天数"], "reference_answer": "离职当月工资按实际出勤天数结算，未休年假可按日工资折算补偿。"}
+{"id": "q42", "question": "销户之后数据第二天就彻底没了吗？", "type": "exact", "sources": ["产品手册.md"], "must_have": ["30 天后物理销毁"], "reference_answer": "账号注销后所有关联数据在 30 天后物理销毁，不是第二天。"}

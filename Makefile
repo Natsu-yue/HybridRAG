@@ -13,7 +13,7 @@ help:
 	@echo "make test       运行单元测试"
 	@echo "make reset      清空本地索引（.env 与源码不受影响）"
 	@echo "make doctor     静态自检配置与索引维度（不加载模型）"
-	@echo "make local-eval 本地真实 Embedding：重建索引并跑全套消融（零 API Key）"
+	@echo "make local-eval 本地真实 Embedding + 真实重排：重建索引并跑全套消融（零 API Key）"
 	@echo "make real-eval  云 API 档：重建索引并跑全套评测（含生成，需 .env 密钥）"
 
 install:
