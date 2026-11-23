@@ -25,7 +25,8 @@ class Settings(BaseSettings):
     llm_provider: str = "mock"  # mock | openai_compat | local(=ollama, 复用兼容端点)
     llm_base_url: str = "https://api.siliconflow.cn/v1"
     llm_api_key: str = ""
-    llm_model: str = "deepseek-ai/DeepSeek-V3"
+    # 硅基流动的 DeepSeek-V3 已下线；GLM-4-9B-0414 是免费在架的非推理模型
+    llm_model: str = "THUDM/GLM-4-9B-0414"
     llm_timeout: int = 60
     llm_temperature: float = 0.1
     llm_max_tokens: int = 1024
