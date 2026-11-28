@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     rerank_base_url: str = "https://api.siliconflow.cn/v1"
     rerank_api_key: str = ""
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
-    rerank_top_n: int = 5
+    # 精排后保留几条由 FINAL_TOP_K 决定，不单独设 RERANK_TOP_N。
 
     # 向量后端
     vector_backend: str = "memory"  # memory | qdrant

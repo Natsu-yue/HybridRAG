@@ -30,7 +30,7 @@
 
 ```
 建库：PDF/DOCX/MD/TXT → 清洗 → 标题感知分块 → BGE-M3 向量 + jieba/BM25 → SQLite + 向量索引
-问答：Query → 改写/多路扩写 → 双路 Top-50 → RRF(k=60) → Rerank Top-5 → 父块组装 → LLM 流式 + 引用
+问答：Query → 改写/多路扩写 → 双路 Top-50 → RRF(k=60) → 精排 Top-20 候选 → Top-5 → 父块组装 → LLM 流式 + 引用
 ```
 
 核心特性：
@@ -54,8 +54,8 @@ Web 界面包含文档上传、流式对话、引用展开、检索参数实时�
 ### 档位 0：零配置（不需要 API Key、不需要 Docker、不下载模型）
 
 ```bash
-git clone <你的仓库地址>
-cd <仓库目录>
+git clone https://gitee.com/Natsu_yue/hybrid-rag.git
+cd hybrid-rag
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
@@ -209,6 +209,8 @@ python -m scripts.cli evaluate --suite all --with-generation
 
 评测集见 [`evals/golden_set.jsonl`](evals/golden_set.jsonl)（42 条，含同义改写、干扰数字、跨文档多跳难例）与 [`evals/abstain_set.jsonl`](evals/abstain_set.jsonl)（5 条），构造方式与指标定义详见 [`docs/评测方法.md`](docs/评测方法.md)。**建议换成与你的实际业务场景相关、由自己标注的语料**，这份示例语料只用于演示。
 
+> 真实档位下的实跑结果、踩过的坑与下一轮方向，见 [`docs/迭代记录.md`](docs/迭代记录.md)；报告文件在 `evals/results/` 本地生成，仓库不预置。
+
 ---
 
 ## 6. 项目结构
@@ -263,10 +265,10 @@ HybridRAG/
 
 ## 9. 分发与部署
 
-本地开发完成后，可以推送到任意 Git 托管服务：
+仓库已托管在 Gitee，如需推送到自己的 fork 或镜像：
 
 ```bash
-git remote add origin <你的仓库地址>
+git remote add origin https://gitee.com/Natsu_yue/hybrid-rag.git
 git push -u origin main
 ```
 
