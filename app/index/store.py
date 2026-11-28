@@ -296,10 +296,8 @@ class VectorIndex:
     def search(self, query_vector: np.ndarray, top_k: int) -> list[tuple[str, float]]:
         q = np.asarray(query_vector, dtype=np.float32).reshape(-1)
         if self.backend == "qdrant":
-            res = self.client.search(
-                collection_name=self.s.qdrant_collection, query_vector=q.tolist(), limit=top_k
-            )
-            return [(p.payload.get("chunk_id", ""), float(p.score)) for p in res]
+            points = self._qdrant_search(q.tolist(), top_k)
+            return [(p.payload.get("chunk_id", ""), float(p.score)) for p in points]
 
         if self.matrix.shape[0] == 0:
             return []
@@ -311,6 +309,24 @@ class VectorIndex:
         idx = np.argpartition(-scores, k - 1)[:k]
         idx = idx[np.argsort(-scores[idx])]
         return [(self.ids[int(i)], float(scores[int(i)])) for i in idx]
+
+    def _qdrant_search(self, vector: list[float], top_k: int) -> list:
+        """兼容不同版本的 qdrant-client。
+
+        `search()` 从 1.13 起被标记弃用、1.16 起被移除，替代品是 `query_points()`。
+        这里优先走新接口，旧客户端再回退，避免 requirements-optional 里的
+        `qdrant-client>=1.10` 在新环境直接 AttributeError。
+        """
+        if hasattr(self.client, "query_points"):
+            result = self.client.query_points(
+                collection_name=self.s.qdrant_collection, query=vector, limit=top_k
+            )
+            return list(result.points)
+        return list(
+            self.client.search(
+                collection_name=self.s.qdrant_collection, query_vector=vector, limit=top_k
+            )
+        )
 
     @property
     def count(self) -> int:
