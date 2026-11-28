@@ -354,7 +354,7 @@ function showTrace(t){
     <div class="h"><span>#${i+1} ${esc(h.source)}${h.heading_path?' / '+esc(h.heading_path):''}</span>
       <span>score ${h.score}</span></div>
     <div class="h"><span>dense rank ${h.dense_rank??'-'} · sparse rank ${h.sparse_rank??'-'}</span>
-      <span>cos ${(h.score??0).toFixed(4)}</span></div>
+      <span>${h.rerank_score!=null?'rerank':'score'} ${Number(h.rerank_score ?? h.score ?? 0).toFixed(4)}</span></div>
     <div class="t">${esc(h.text)}</div></div>`).join('') || '<div class="empty">无命中</div>';
   $('drawerBody').innerHTML = `
     <div class="trace-block"><h4>问题</h4><div class="hint">${esc(t.question)}</div></div>
