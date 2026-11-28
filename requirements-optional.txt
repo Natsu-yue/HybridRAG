@@ -1,16 +1,20 @@
-# 可选依赖：只在切换到本地模型 / Qdrant 时才需要安装
+# Optional dependencies: only needed for local models or Qdrant.
 # pip install -r requirements-optional.txt
+#
+# NOTE: keep this file ASCII-only (see the note in requirements.txt).
 
-# 生产级向量库后端（VECTOR_BACKEND=qdrant）
+# Production-grade vector store (VECTOR_BACKEND=qdrant).
+# Any version >= 1.10 works: app/index/store.py prefers `query_points()` and
+# falls back to the deprecated `search()` on older clients.
 qdrant-client>=1.10.0
 
-# 轻量本地 Embedding（推荐，EMBED_PROVIDER=fastembed）
-# 走 ONNX Runtime，不引入 PyTorch；BAAI/bge-small-zh-v1.5 权重约 90 MB，512 维
-# 零 API Key 即可跑出真实语义检索指标，权重由 fastembed 缓存，目录已被 .gitignore 排除
+# Lightweight local embedding (recommended, EMBED_PROVIDER=fastembed).
+# ONNX Runtime only, no PyTorch; BAAI/bge-small-zh-v1.5 is ~90 MB, 512-dim.
+# Zero API key is enough to produce real semantic retrieval metrics.
 fastembed>=0.4,<1
 
-# 重量级本地 Embedding / Rerank（EMBED_PROVIDER=local 或 RERANK_PROVIDER=local）
-# 会引入 PyTorch 与数 GB 模型权重，默认不安装；仅需要本地 Cross-Encoder 精排时单独执行：
+# Heavy local embedding / rerank (EMBED_PROVIDER=local or RERANK_PROVIDER=local).
+# Pulls in PyTorch and multi-GB weights, so it is not installed by default.
 #   pip install "sentence-transformers>=3.0.0" FlagEmbedding
 # sentence-transformers>=3.0.0
 # FlagEmbedding>=1.2.0

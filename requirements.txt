@@ -1,4 +1,10 @@
-# 核心依赖：保持精简，clone 后 pip install 即可，不强制 GPU / Docker / 模型下载
+# Core dependencies only: `pip install -r requirements.txt` is enough for the
+# offline demo, without GPU / Docker / model download.
+#
+# NOTE: keep this file ASCII-only. On Windows with a non-UTF-8 locale (e.g. GBK
+# on Chinese systems) pip decodes requirements.txt with the system code page,
+# so UTF-8 comments here make `pip install -r requirements.txt` fail with
+# UnicodeDecodeError. Same rule applies to requirements-optional.txt.
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 pydantic>=2.8.0
