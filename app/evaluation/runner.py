@@ -74,6 +74,9 @@ def ensure_index(base: Settings, providers: Providers):
     vectors = VectorIndex(base, providers.embedder.dim)
     bm25 = BM25Index(base)
     bm25.load()
+    # 预热分词器：第一次调用会触发 jieba 词典构建（数百毫秒），不预热就会被
+    # 算进第一组的第一条样本，把平均延迟抬到 P95 之上（历史上 B 组出现过这个现象）。
+    bm25.search("预热", 1)
     return store, vectors, bm25, docs, chunks
 
 
