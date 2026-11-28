@@ -11,12 +11,13 @@ from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .config import Settings, get_settings
 from .generation.answer import AnswerEngine
 from .index.bm25 import BM25Index
 from .index.store import MetadataStore, VectorIndex
+from .ingestion.loader import SUPPORTED_SUFFIXES
 from .ingestion.pipeline import IngestPipeline
 from .logger import get_logger
 from .providers import build_providers
@@ -39,7 +40,9 @@ class Runtime:
         self.bm25.load()
         self.retriever = Retriever(s, self.providers, self.store, self.vectors, self.bm25)
         self.engine = AnswerEngine(s, self.providers, self.retriever, self.store)
-        self.ingest = IngestPipeline(s, self.providers)
+        # 必须复用上面这几个实例：否则上传后只更新了 IngestPipeline 自己那份索引，
+        # 正在对外服务的检索器看不到新文档，必须重启进程才生效。
+        self.ingest = IngestPipeline(s, self.providers, self.store, self.vectors, self.bm25)
 
 
 @lru_cache(maxsize=1)
@@ -56,6 +59,14 @@ class ConfigPatch(BaseModel):
     final_top_k: int | None = Field(default=None, ge=1, le=20)
     min_relevance_score: float | None = Field(default=None, ge=0, le=1)
     enable_parent_chunk: bool | None = None
+
+    @model_validator(mode="after")
+    def _check_retriever(self):
+        # 两路都关掉时检索层会直接抛 ValueError，这里提前拦成 422，
+        # 前端切开关就不会得到一个 500。
+        if self.use_dense is False and self.use_sparse is False:
+            raise ValueError("USE_DENSE 与 USE_SPARSE 不能同时为 false，至少保留一路召回")
+        return self
 
     def payload(self) -> dict:
         return self.model_dump(exclude_none=True)
@@ -122,6 +133,8 @@ def patch_config(patch: ConfigPatch):
     rt = runtime()
     for key, value in patch.payload().items():
         setattr(rt.s, key, value)
+    if patch.use_rerank and (rt.providers.reranker is None or rt.providers.reranker.name == "none"):
+        log.warning("USE_RERANK 已打开，但未配置 RERANK_PROVIDER，本次重排不会生效")
     log.info("检索参数已更新 | %s", patch.payload())
     return {"ok": True, "config": current_config(rt.s)}
 
@@ -152,7 +165,6 @@ def delete_document(doc_id: str):
 def ingest_sample():
     rt = runtime()
     docs, chunks, ms = rt.ingest.ingest_path(rt.s.resolve(rt.s.sample_dir))
-    rt.bm25.load()
     return IngestResponse(
         documents=docs, chunks=chunks, elapsed_ms=round(ms, 2),
         dimension=rt.providers.embedder.dim, backend=rt.s.vector_backend,
@@ -164,12 +176,23 @@ async def ingest_upload(files: list[UploadFile] = File(...)):
     rt = runtime()
     upload_dir = rt.s.resolve(rt.s.data_dir) / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
+    saved: list[Path] = []
     for f in files:
-        dest = upload_dir / Path(f.filename or "unnamed").name
+        name = Path(f.filename or "unnamed").name
+        dest = upload_dir / name
         with dest.open("wb") as out:
             shutil.copyfileobj(f.file, out)
-    docs, chunks, ms = rt.ingest.ingest_path(upload_dir)
-    rt.bm25.load()
+        if dest.suffix.lower() in SUPPORTED_SUFFIXES:
+            saved.append(dest)
+        else:
+            log.warning("跳过不支持的文件类型：%s", name)
+    if not saved:
+        return IngestResponse(
+            documents=0, chunks=0, elapsed_ms=0.0,
+            dimension=rt.providers.embedder.dim, backend=rt.s.vector_backend,
+        )
+    # 只重建本次上传的文件，避免每次上传都把历史文件重新向量化一遍
+    docs, chunks, ms = rt.ingest.ingest_files(saved)
     return IngestResponse(
         documents=docs, chunks=chunks, elapsed_ms=round(ms, 2),
         dimension=rt.providers.embedder.dim, backend=rt.s.vector_backend,
