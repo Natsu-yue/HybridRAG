@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pytest
 
 from app.config import Settings
 from app.evaluation.metrics import evaluate_one, is_relevant
@@ -38,6 +39,20 @@ def test_split_text_respects_size_budget():
     assert len(pieces) > 3
     assert all(len(p) <= 200 + 30 for p in pieces)
     assert all(p.strip() for p in pieces)
+
+
+@pytest.mark.parametrize("tail", ["。", "，", "；", "！"])
+def test_split_text_oversized_single_sentence_does_not_recurse(tail):
+    """回归：超长单句 + 分隔符只在结尾时，_atomize 曾无限递归直接 RecursionError。
+
+    触发条件：文本超过 size，且选中的分隔符只出现在末尾（切一次后 parts 只剩
+    原文本本身）。修复后应降级到字符级切分，且不丢内容。
+    """
+    text = "参数" * 300 + tail
+    pieces = split_text(text, 480, 0)
+    assert pieces
+    assert all(len(p) <= 480 for p in pieces)
+    assert "".join(pieces) == text
 
 
 def test_build_chunks_keeps_heading_and_parent():

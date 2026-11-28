@@ -25,11 +25,16 @@ def _atomize(text: str, size: int) -> list[str]:
             if len(pieces) > 1:
                 parts = [p + sep for p in pieces[:-1]] + [pieces[-1]]
                 parts = [p for p in parts if p.strip()]
-                if parts:
-                    out: list[str] = []
-                    for part in parts:
-                        out.extend(_atomize(part, size))
-                    return out
+                # 分隔符只出现在末尾（或整段只剩一个片段）时，切分结果与原文本
+                # 完全相同，继续递归会无限展开；必须换下一级分隔符。
+                # 例：600 字单句且只有结尾一个「。」——历史上这里会 RecursionError，
+                # 直接把整个建库任务打断。
+                if len(parts) <= 1:
+                    continue
+                out: list[str] = []
+                for part in parts:
+                    out.extend(_atomize(part, size))
+                return out
     return [text[i : i + size] for i in range(0, len(text), size)]
 
 
