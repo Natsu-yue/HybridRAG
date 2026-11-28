@@ -335,6 +335,9 @@ async function send(){
     <summary><span class="idx">[${c.index}]</span><span class="src">${esc(c.source)}${c.heading_path?' / '+esc(c.heading_path):''}${c.page?' 第'+c.page+'页':''}</span>
       <span class="score">score ${c.score}</span></summary>
     <div class="content">${esc(c.text)}</div></details>`).join('');
+  // 引用卡片是流式结束后才插入的，此时没有新的 delta 触发滚动，
+  // 不补一次就会把 2..n 条引用挡在可视区外（只能看到第一条）。
+  $('chat').scrollTop = $('chat').scrollHeight;
   if(trace){
     const btn = document.createElement('button'); btn.className='btn sm'; btn.textContent='检索详情';
     btn.onclick = () => showTrace(trace); toolEl.appendChild(btn);
