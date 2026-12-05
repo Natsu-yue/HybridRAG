@@ -6,7 +6,7 @@
 # Production-grade vector store (VECTOR_BACKEND=qdrant).
 # Any version >= 1.10 works: app/index/store.py prefers `query_points()` and
 # falls back to the deprecated `search()` on older clients.
-qdrant-client>=1.10.0
+qdrant-client>=1.10.0,<2
 
 # Lightweight local embedding (recommended, EMBED_PROVIDER=fastembed).
 # ONNX Runtime only, no PyTorch; BAAI/bge-small-zh-v1.5 is ~90 MB, 512-dim.

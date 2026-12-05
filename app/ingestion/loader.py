@@ -87,7 +87,12 @@ def _parse_plain(text: str) -> list[Section]:
 
 
 def _parse_pdf(path: Path) -> list[Section]:
-    import fitz
+    # PyMuPDF 1.24+ 提供 `pymupdf` 这个名字，2.x 起旧的 `fitz` 已标记弃用
+    # （import 时会发 FutureWarning），未来版本可能移除，因此优先用新名字。
+    try:
+        import pymupdf as fitz
+    except ImportError:  # 老版本 PyMuPDF 只提供 fitz
+        import fitz
 
     with fitz.open(str(path)) as doc:
         pages = [clean_text(p.get_text("text")) for p in doc]

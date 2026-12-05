@@ -1,20 +1,26 @@
 # Core dependencies only: `pip install -r requirements.txt` is enough for the
 # offline demo, without GPU / Docker / model download.
 #
-# NOTE: keep this file ASCII-only. On Windows with a non-UTF-8 locale (e.g. GBK
+# NOTE 1: keep this file ASCII-only. On Windows with a non-UTF-8 locale (e.g. GBK
 # on Chinese systems) pip decodes requirements.txt with the system code page,
 # so UTF-8 comments here make `pip install -r requirements.txt` fail with
 # UnicodeDecodeError. Same rule applies to requirements-optional.txt.
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-pydantic>=2.8.0
-pydantic-settings>=2.4.0
-python-multipart>=0.0.9
-openai>=1.40.0
-numpy>=1.26.0
-rank-bm25>=0.2.2
-jieba>=0.42.1
-PyMuPDF>=1.24.0
-python-docx>=1.1.0
-pytest>=8.0.0
-httpx>=0.27.0
+#
+# NOTE 2: every pin has an upper bound on purpose. The project was written
+# against openai 1.x / numpy 1.26 / PyMuPDF 1.24; a fresh install in 2026-12
+# already resolves to openai 3.x / numpy 2.x / PyMuPDF 2.x and still passes the
+# test suite, but unbounded upgrades are how "works on my machine" starts.
+# For byte-for-byte reproduction use requirements.lock instead.
+fastapi>=0.115.0,<1
+uvicorn[standard]>=0.30.0,<1
+pydantic>=2.8.0,<3
+pydantic-settings>=2.4.0,<3
+python-multipart>=0.0.9,<1
+openai>=1.40.0,<4
+numpy>=1.26.0,<3
+rank-bm25>=0.2.2,<1
+jieba>=0.42.1,<1
+PyMuPDF>=1.24.0,<2
+python-docx>=1.1.0,<2
+pytest>=8.0.0,<10
+httpx>=0.27.0,<1
