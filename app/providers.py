@@ -19,17 +19,83 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Iterator, Protocol, Sequence
 
 import httpx
 import numpy as np
-from openai import OpenAI
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    InternalServerError,
+    OpenAI,
+    RateLimitError,
+)
 
 from .config import Settings
 from .logger import get_logger
 
 log = get_logger(__name__)
+
+# ------------------------------------------------------------
+# 可重试的失败：第三方推理服务在突发流量下会返回 429/5xx，个别厂商
+# （硅基流动实测）甚至会对限流返回 400 "The parameter is invalid"。
+# 这些都不是请求内容的问题，退避重试即可；401/403/404 属于配置错误，
+# 重试没有意义，直接失败并让调用方看到原因。
+# 背景：2026-12-05 复现全量评测时，一次瞬时 400 打断了整轮 sensitivity
+# 实验（已跑完的 ablation 报告保留、sensitivity 直接没有产出）。
+# ------------------------------------------------------------
+_RETRYABLE_STATUS = {400, 408, 409, 425, 429, 500, 502, 503, 504}
+_RETRYABLE_EXC = (
+    APIConnectionError,
+    APITimeoutError,
+    RateLimitError,
+    InternalServerError,
+    httpx.TimeoutException,
+    httpx.TransportError,
+)
+
+
+def _status_code(exc: Exception) -> int | None:
+    code = getattr(exc, "status_code", None)
+    if isinstance(code, int):
+        return code
+    response = getattr(exc, "response", None)
+    code = getattr(response, "status_code", None)
+    return code if isinstance(code, int) else None
+
+
+def _is_retryable(exc: Exception) -> bool:
+    if isinstance(exc, _RETRYABLE_EXC):
+        return True
+    code = _status_code(exc)
+    if code is not None:
+        return code in _RETRYABLE_STATUS
+    # 没有状态码的底层连接错误（断网、代理中断）同样值得重试
+    return isinstance(exc, (ConnectionError, TimeoutError))
+
+
+def _with_retry(fn, *, what: str, attempts: int = 4, base_delay: float = 1.0):
+    """对幂等的模型调用做有限指数退避重试。
+
+    只在可重试错误上退避，鉴权/参数类错误立即抛出；重试次数与退避时间都有上限，
+    不会把一次配置错误放大成几十秒的等待。
+    """
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001 - 需要按异常类型分流
+            last = exc
+            if i == attempts - 1 or not _is_retryable(exc):
+                raise
+            delay = base_delay * (2**i)
+            log.warning(
+                "%s失败（第 %d/%d 次）：%s；%.1fs 后重试", what, i + 1, attempts, exc, delay
+            )
+            time.sleep(delay)
+    raise last  # pragma: no cover - 循环内必返回或抛出
 
 _MOCK_STOPWORDS = {
     "的", "了", "和", "是", "在", "有", "与", "及", "或", "一个", "这个", "那个",
@@ -143,7 +209,10 @@ class OpenAICompatEmbedder:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self.batch_size):
             batch = [t if t.strip() else " " for t in texts[start : start + self.batch_size]]
-            resp = self.client.embeddings.create(model=self.model, input=batch)
+            resp = _with_retry(
+                lambda b=batch: self.client.embeddings.create(model=self.model, input=b),
+                what=f"Embedding 请求（{len(batch)} 条）",
+            )
             vectors.extend(d.embedding for d in sorted(resp.data, key=lambda d: d.index))
         if not vectors:
             return np.zeros((0, self.dim), dtype=np.float32)
@@ -335,10 +404,14 @@ class OpenAICompatReranker:
             "return_documents": False,
         }
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.post(self.url, json=payload, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+
+        def _request() -> dict:
+            with httpx.Client(timeout=self.timeout) as client:
+                resp = client.post(self.url, json=payload, headers=headers)
+                resp.raise_for_status()
+                return resp.json()
+
+        data = _with_retry(_request, what="Rerank 请求")
         items = data.get("results") or data.get("data") or []
         scores = [0.0] * len(texts)
         for item in items:
