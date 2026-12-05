@@ -53,6 +53,14 @@ def _fmt(v, suffix="") -> str:
     return "N/A" if v is None else f"{v}{suffix}"
 
 
+def _status_text(status: str, failed: int) -> str:
+    if status == "skipped":
+        return "跳过"
+    if failed:
+        return f"部分失败（{failed} 条）"
+    return "降级" if status == "degraded" else "正常"
+
+
 def render_ablation_report(
     suite: str,
     results: list[dict],
@@ -109,9 +117,22 @@ def render_ablation_report(
             _fmt(m.get(f"keyword_coverage@{k}")),
             _fmt(lat.get("mean_ms"), " ms"),
             _fmt(lat.get("p95_ms"), " ms"),
-            "跳过" if status == "skipped" else ("降级" if status == "degraded" else "正常"),
+            _status_text(status, r.get("failed", 0)),
         ]
         lines.append("| " + " | ".join(str(c) for c in cells) + " |")
+
+    failures = [(r["name"], e) for r in results for e in (r.get("errors") or [])]
+    if failures:
+        lines += [
+            "",
+            "> **部分样本失败**：下列样本在重试后仍失败，已从指标中剔除（分母相应变小），"
+            "结果需谨慎引用。",
+            "",
+        ]
+        for name, e in failures[:20]:
+            lines.append(f"> - `{name}` / {e['id']}：{e['error']}")
+        if len(failures) > 20:
+            lines.append(f"> - ……另有 {len(failures) - 20} 条，完整列表见同名 JSON 的 `errors` 字段")
 
     # 自动结论：只比较真实跑出来的两组
     baseline = next((r for r in results if r["name"].startswith("A_")), None)

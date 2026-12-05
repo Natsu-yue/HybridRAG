@@ -107,10 +107,18 @@ def _run_group(
     latencies: list[float] = []
     gen_rows: list[dict] = []
     details: list[dict] = []
+    errors: list[dict] = []
     started = time.perf_counter()
 
     for item in items:
-        result = retriever.retrieve(item["question"], top_k=k)
+        try:
+            result = retriever.retrieve(item["question"], top_k=k)
+        except Exception as exc:  # noqa: BLE001 - 单条样本失败不应让整轮评测归零
+            # 长跑评测最怕「跑到第 300 条挂了，前面全白跑」。这里把失败样本单独记下来，
+            # 指标只按成功样本统计，报告里显式标注失败条数，避免把部分结果当成完整结论。
+            log.error("样本检索失败 | %s | %s: %s", item.get("id", "?"), type(exc).__name__, exc)
+            errors.append({"id": item.get("id", "?"), "error": f"{type(exc).__name__}: {exc}"})
+            continue
         chunks = [h.chunk for h in result.hits]
         row = evaluate_one(chunks, item, k)
         row.update({"id": item["id"], "type": item.get("type", "unknown"), "k": k})
@@ -123,7 +131,15 @@ def _run_group(
         })
 
         if engine is not None:
-            gen = engine.answer(item["question"], top_k=k)
+            try:
+                gen = engine.answer(item["question"], top_k=k)
+            except Exception as exc:  # noqa: BLE001 - 生成失败不应抹掉同一条的检索指标
+                log.error("样本生成失败 | %s | %s: %s", item["id"], type(exc).__name__, exc)
+                errors.append({
+                    "id": item["id"],
+                    "error": f"generation {type(exc).__name__}: {exc}",
+                })
+                continue
             answer = gen["answer"]
             gen_rows.append({
                 "answer_keyword_coverage": answer_keyword_coverage(answer, item),
@@ -131,6 +147,9 @@ def _run_group(
                     providers.llm, answer, [c.text for c in chunks]
                 ),
             })
+
+    if errors and status == "ok":
+        status = "partial"
 
     gen_summary: dict = {}
     if gen_rows:
@@ -142,14 +161,16 @@ def _run_group(
         }
 
     elapsed = (time.perf_counter() - started) * 1000
-    log.info("评测组完成 | %-20s Hit@%s=%.4f 耗时=%.0fms", name, k,
-             aggregate(rows).get(f"hit@{k}", 0), elapsed)
+    log.info("评测组完成 | %-20s Hit@%s=%.4f 耗时=%.0fms 失败=%s", name, k,
+             aggregate(rows).get(f"hit@{k}", 0), elapsed, len(errors))
     return {
         "name": name, "label": label, "note": note, "status": status,
         "config": cfg, "metrics": aggregate(rows),
         "per_type": group_by_type(rows),
         "latency": latency_stats(latencies),
         "generation": gen_summary,
+        "failed": len(errors),
+        "errors": errors,
         "details": details,
         "wall_ms": round(elapsed, 2),
     }
