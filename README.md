@@ -58,6 +58,10 @@ git clone https://gitee.com/Natsu_yue/hybrid-rag.git
 cd hybrid-rag
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+# 国内网络装不上时加镜像：
+#   pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# 需要逐位复现版本时改用锁文件：
+#   pip install -r requirements.lock
 cp .env.example .env
 python -m scripts.cli ingest --path data/sample       # 建库
 python -m scripts.cli serve                           # 打开 http://127.0.0.1:8000
@@ -206,6 +210,8 @@ python -m scripts.cli evaluate --suite all --with-generation
 >
 > 本仓库**不预置任何评测结果**。任何对外引用的指标，都应当是在配置真实 Embedding 与 LLM 后，亲自运行 `make eval` 得到的输出。
 > 离线 mock 档位生成的表格只能说明链路可运行，不代表真实语义检索效果；评测报告里也内置了同样的警示。
+
+> **复现性**：2026-12-05 用干净克隆 + 新建 venv 重跑过一遍，五组检索指标与第 3 轮记录逐位一致（MRR / nDCG / 覆盖度到 4 位小数）。需要精确版本时用 `requirements.lock`；延迟与生成类指标随网络和第三方模型版本波动，不作为复现目标。
 
 评测集见 [`evals/golden_set.jsonl`](evals/golden_set.jsonl)（42 条，含同义改写、干扰数字、跨文档多跳难例）与 [`evals/abstain_set.jsonl`](evals/abstain_set.jsonl)（5 条），构造方式与指标定义详见 [`docs/评测方法.md`](docs/评测方法.md)。**建议换成与你的实际业务场景相关、由自己标注的语料**，这份示例语料只用于演示。
 
